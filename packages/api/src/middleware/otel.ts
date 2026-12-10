@@ -285,6 +285,14 @@ export interface TracingOptions {
   serviceName?: string;
 
   /**
+   * Resolve the route template of the handler that answered. Hono 5
+   * dropped `c.req.routePath`, so the gateway passes a resolver built
+   * on `hono/route`; without one the middleware reads
+   * `c.req.routePath`, then falls back to the pathname.
+   */
+  routePath?: (c: TracingContext) => string | undefined;
+
+  /**
    * Override the wall-clock used for span start / end timestamps.
    * Defaults to `Date.now()`. Tests inject a frozen clock so
    * `startTimeUnixNano` / `endTimeUnixNano` assertions are
@@ -591,8 +599,11 @@ function buildEnvelope(state: SpanState, serviceName: string, environment: strin
  * request pathname in those cases so the attribute is always
  * present.
  */
-function deriveRoute(c: TracingContext): string {
-  const routePath = c.req.routePath;
+function deriveRoute(
+  c: TracingContext,
+  resolve?: (c: TracingContext) => string | undefined,
+): string {
+  const routePath = resolve?.(c) ?? c.req.routePath;
   if (typeof routePath === 'string' && routePath.length > 0 && routePath !== '/') {
     return routePath;
   }
@@ -630,7 +641,7 @@ export function tracing(options: TracingOptions = {}): TracingMiddleware {
       traceId: traceIdHex,
       spanId: newSpanId(),
       ...(parsed !== null ? { parentSpanId: parsed.parentSpanId } : {}),
-      name: `${c.req.method} ${deriveRoute(c)}`,
+      name: `${c.req.method} ${deriveRoute(c, options.routePath)}`,
       nameOverridden: false,
       startTimeMs: now(),
       endTimeMs: null,
@@ -658,7 +669,7 @@ export function tracing(options: TracingOptions = {}): TracingMiddleware {
     } finally {
       // Step 4 — stamp automatic attributes. Route / status /
       //           claims are only known after `next()` runs.
-      const route = deriveRoute(c);
+      const route = deriveRoute(c, options.routePath);
       // Sprint 12 / Slice 12.9 (B7.3) — only auto-derive the
       // span name when the handler has NOT explicitly called
       // `span.setName(...)`. The override carries the

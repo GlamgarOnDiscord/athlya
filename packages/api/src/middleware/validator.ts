@@ -171,7 +171,7 @@ export interface ValidatorRequest {
   /** Parse the JSON body. Called only when `target === 'json'`. */
   json(): Promise<unknown>;
   /** Flat query-string dictionary. Called when `target === 'query'`. */
-  query(): Record<string, string | string[]>;
+  query(): Record<string, string | string[] | undefined>;
   /** Path-parameter dictionary. Called when `target === 'param'`. */
   param(): Record<string, string>;
   /** Full-header dictionary (no argument). Called when `target === 'header'`. */
