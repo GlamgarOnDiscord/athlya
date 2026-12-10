@@ -93,7 +93,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-type Role = 'member' | 'coach' | 'admin';
+type Role = 'member' | 'coach' | 'accueil' | 'manager' | 'admin';
 
 async function call(
   deps: ReturnType<typeof buildStubDeps>,
@@ -142,16 +142,33 @@ describe('rooms', () => {
     expect(deps.classes.listClasses).not.toHaveBeenCalled();
   });
 
-  it.each<Role>(['member', 'coach'])('a %s cannot create, edit or delete a room', async (role) => {
-    const deps = buildStubDeps();
-    expect((await call(deps, 'POST', '/rooms', { role, body: { name: 'X' } })).status).toBe(403);
+  it.each<Role>(['member', 'coach', 'accueil'])(
+    'a %s cannot create, edit or delete a room',
+    async (role) => {
+      const deps = buildStubDeps();
+      expect((await call(deps, 'POST', '/rooms', { role, body: { name: 'X' } })).status).toBe(403);
+      expect(
+        (await call(deps, 'PATCH', `/rooms/${ROOM_ID}`, { role, body: { name: 'X' } })).status,
+      ).toBe(403);
+      expect((await call(deps, 'DELETE', `/rooms/${ROOM_ID}`, { role })).status).toBe(403);
+      expect(deps.planning.createRoom).not.toHaveBeenCalled();
+      expect(deps.planning.updateRoom).not.toHaveBeenCalled();
+      expect(deps.planning.deleteRoom).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a manager creates, edits and deletes a room', async () => {
+    const createRoom = vi.fn().mockResolvedValue({ kind: 'ok', room: ROOM });
+    const updateRoom = vi.fn().mockResolvedValue({ kind: 'ok', room: ROOM });
+    const deleteRoom = vi.fn().mockResolvedValue({ kind: 'deleted' });
+    const deps = buildStubDeps({ planning: { createRoom, updateRoom, deleteRoom } });
+    const role = 'manager';
+    expect((await call(deps, 'POST', '/rooms', { role, body: { name: 'X' } })).status).toBe(201);
     expect(
-      (await call(deps, 'PATCH', `/rooms/${ROOM_ID}`, { role, body: { name: 'X' } })).status,
-    ).toBe(403);
-    expect((await call(deps, 'DELETE', `/rooms/${ROOM_ID}`, { role })).status).toBe(403);
-    expect(deps.planning.createRoom).not.toHaveBeenCalled();
-    expect(deps.planning.updateRoom).not.toHaveBeenCalled();
-    expect(deps.planning.deleteRoom).not.toHaveBeenCalled();
+      (await call(deps, 'PATCH', `/rooms/${ROOM_ID}`, { role, body: { name: 'Y' } })).status,
+    ).toBe(200);
+    expect((await call(deps, 'DELETE', `/rooms/${ROOM_ID}`, { role })).status).toBe(204);
+    expect(createRoom).toHaveBeenCalledWith(expect.objectContaining({ role }), { name: 'X' });
   });
 
   it('POST /rooms creates with a trimmed name and answers 201', async () => {
@@ -224,6 +241,25 @@ describe('rooms', () => {
 });
 
 describe('series', () => {
+  it.each<Role>(['coach', 'accueil'])('a %s cannot create a series', async (role) => {
+    const deps = buildStubDeps();
+    expect((await call(deps, 'POST', '/series', { role, body: SERIES_BODY })).status).toBe(403);
+    expect(deps.planning.createSeries).not.toHaveBeenCalled();
+  });
+
+  it('a manager creates a series', async () => {
+    const createSeries = vi
+      .fn()
+      .mockResolvedValue({ kind: 'created', seriesId: SERIES_ID, items: [] });
+    const deps = buildStubDeps({ planning: { createSeries } });
+    const res = await call(deps, 'POST', '/series', { role: 'manager', body: SERIES_BODY });
+    expect(res.status).toBe(201);
+    expect(createSeries).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'manager' }),
+      SERIES_BODY,
+    );
+  });
+
   it('a member or a coach cannot touch a series', async () => {
     const deps = buildStubDeps();
     expect((await call(deps, 'POST', '/series', { role: 'coach', body: SERIES_BODY })).status).toBe(

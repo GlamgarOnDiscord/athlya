@@ -745,7 +745,7 @@ const createRoomRoute = createRoute({
   method: 'post',
   path: '/v1/classes/rooms',
   tags: ['classes'],
-  summary: 'Create a room (admin only)',
+  summary: 'Create a room (admin or manager)',
   security: [{ bearerAuth: [] }],
   request: {
     body: { content: { 'application/json': { schema: CreateRoomRequestSchema } }, required: true },
@@ -763,7 +763,7 @@ const updateRoomRoute = createRoute({
   method: 'patch',
   path: '/v1/classes/rooms/{roomId}',
   tags: ['classes'],
-  summary: 'Rename a room or change its capacity (admin only)',
+  summary: 'Rename a room or change its capacity (admin or manager)',
   security: [{ bearerAuth: [] }],
   request: {
     params: z.object({ roomId: z.uuid() }),
@@ -783,7 +783,7 @@ const deleteRoomRoute = createRoute({
   method: 'delete',
   path: '/v1/classes/rooms/{roomId}',
   tags: ['classes'],
-  summary: 'Delete a room and unassign it from upcoming classes (admin only)',
+  summary: 'Delete a room and unassign it from upcoming classes (admin or manager)',
   security: [{ bearerAuth: [] }],
   request: { params: z.object({ roomId: z.uuid() }) },
   responses: {
@@ -798,7 +798,7 @@ const createSeriesRoute = createRoute({
   method: 'post',
   path: '/v1/classes/series',
   tags: ['classes'],
-  summary: 'Create a weekly series of classes (admin only)',
+  summary: 'Create a weekly series of classes (admin or manager)',
   security: [{ bearerAuth: [] }],
   request: {
     body: {
@@ -827,7 +827,7 @@ const updateSeriesRoute = createRoute({
   method: 'patch',
   path: '/v1/classes/series/{seriesId}',
   tags: ['classes'],
-  summary: 'Edit an occurrence and every later one (admin only)',
+  summary: 'Edit an occurrence and every later one (admin or manager)',
   security: [{ bearerAuth: [] }],
   request: {
     params: z.object({ seriesId: z.uuid() }),
@@ -855,7 +855,7 @@ const deleteSeriesRoute = createRoute({
   method: 'delete',
   path: '/v1/classes/series/{seriesId}',
   tags: ['classes'],
-  summary: 'Delete an occurrence and every later one (admin only)',
+  summary: 'Delete an occurrence and every later one (admin or manager)',
   security: [{ bearerAuth: [] }],
   request: { params: z.object({ seriesId: z.uuid() }), query: DeleteClassSeriesQuerySchema },
   responses: {

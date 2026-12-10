@@ -3,7 +3,7 @@
 /**
  * Rooms settings (issue #748): the list of the studio's rooms with their
  * optional capacity, and the create, edit and delete dialogs. Rooms come
- * from `GET /v1/classes/rooms`; writes go to the admin-only
+ * from `GET /v1/classes/rooms`; writes go to the admin and manager
  * `POST / PATCH / DELETE /v1/classes/rooms`.
  */
 import {

@@ -36,6 +36,7 @@ export function canOpenRoute(role: Role, pathname: string): boolean {
   if (under(path, '/dashboard/checkin')) return can(role, 'checkin.kiosk');
   if (under(path, '/dashboard/programs')) return can(role, 'programs.write');
   if (under(path, '/dashboard/team')) return can(role, 'team.read');
+  if (under(path, '/dashboard/rooms')) return can(role, 'rooms.manage');
   if (under(path, '/dashboard/audit')) return can(role, 'audit.read');
   if (under(path, '/dashboard/branding')) return can(role, 'branding.manage');
   if (under(path, '/dashboard/billing')) return can(role, 'billing.manage');

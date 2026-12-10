@@ -1,7 +1,7 @@
 /**
  * `/dashboard/rooms`: the rooms of the studio (issue #748), in the
- * Configuration group. Admin only: `canOpenRoute` leaves a page it does not
- * list with the studio owner, and the API's `requireRole('admin')` and RLS
+ * Configuration group. Admins and managers (`rooms.manage`): `canOpenRoute`
+ * gates the page, and the API's `requireCapability('rooms.manage')` and RLS
  * stay the authoritative checks. The client `<RoomsAdmin>` holds the header, the
  * list and the dialogs.
  */

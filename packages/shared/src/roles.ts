@@ -41,8 +41,10 @@ export const ASSIGNABLE_ROLES = STAFF_ROLES;
 export type Capability =
   /** Sign in to the studio console. */
   | 'console.access'
-  /** Create, edit and delete classes. */
+  /** Create, edit and delete classes, one by one or as a weekly series. */
   | 'classes.write'
+  /** Create, rename and archive the rooms of the studio. */
+  | 'rooms.manage'
   /** Read the whole planning of the studio. */
   | 'planning.read'
   /** Create, edit and archive training programs; read drafts. */
@@ -79,6 +81,7 @@ export type Capability =
 const MATRIX: Readonly<Record<Capability, readonly Role[]>> = {
   'console.access': STAFF_ROLES,
   'classes.write': ['admin', 'manager'],
+  'rooms.manage': ['admin', 'manager'],
   'planning.read': ['admin', 'manager', 'accueil'],
   'programs.write': ['admin', 'manager'],
   'programs.readDrafts': ['admin', 'manager', 'coach'],

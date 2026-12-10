@@ -3,22 +3,26 @@
  * mounted under the `/v1/classes/*` prefix the reservations Worker
  * already owns, before the classes router.
  *
- *   | Method | Path                          | Role  | Notes                                   |
- *   |--------|-------------------------------|-------|-----------------------------------------|
- *   | GET    | /v1/classes/rooms             | any   | live rooms of the caller's studio        |
- *   | POST   | /v1/classes/rooms             | admin | 409 `room_name_taken`                    |
- *   | PATCH  | /v1/classes/rooms/:roomId     | admin | 404, 409 `room_name_taken`               |
- *   | DELETE | /v1/classes/rooms/:roomId     | admin | soft delete, unassigns upcoming classes  |
- *   | POST   | /v1/classes/series            | admin | 409 `schedule_conflict`, 422 recurrence  |
- *   | PATCH  | /v1/classes/series/:seriesId  | admin | this and later occurrences, `version`    |
- *   | DELETE | /v1/classes/series/:seriesId  | admin | `?fromClassId=`, this and later ones     |
+ *   | Method | Path                          | Capability      | Notes                                   |
+ *   |--------|-------------------------------|-----------------|-----------------------------------------|
+ *   | GET    | /v1/classes/rooms             | any             | live rooms of the caller's studio        |
+ *   | POST   | /v1/classes/rooms             | `rooms.manage`  | 409 `room_name_taken`                    |
+ *   | PATCH  | /v1/classes/rooms/:roomId     | `rooms.manage`  | 404, 409 `room_name_taken`               |
+ *   | DELETE | /v1/classes/rooms/:roomId     | `rooms.manage`  | soft delete, unassigns upcoming classes  |
+ *   | POST   | /v1/classes/series            | `classes.write` | 409 `schedule_conflict`, 422 recurrence  |
+ *   | PATCH  | /v1/classes/series/:seriesId  | `classes.write` | this and later occurrences, `version`    |
+ *   | DELETE | /v1/classes/series/:seriesId  | `classes.write` | `?fromClassId=`, this and later ones     |
+ *
+ * Both capabilities belong to admins and managers (`@athlya/shared/roles`);
+ * the RLS policies of migrations 0052 (`classes`) and 0056 (`rooms`)
+ * enforce the same split.
  *
  * Every route is behind `jwtAuth` and the per-studio burst cap, like the
  * classes router. Mutations go through the tenant-bound idempotency
  * store when the environment provides one.
  *
  * A 409 `schedule_conflict` lists the clashing classes; the client asks
- * the admin and resends with `allowConflicts: true` to schedule anyway.
+ * the planner and resends with `allowConflicts: true` to schedule anyway.
  */
 
 import {
@@ -35,7 +39,7 @@ import { jwtAuth } from '../middleware/auth.js';
 import { studioRateLimit } from '../middleware/studio-rate-limit.js';
 import { zValidator } from '../middleware/validator.js';
 
-import { idempotency, readValidated, requireRole, traceOperation } from './helpers.js';
+import { idempotency, readValidated, requireCapability, traceOperation } from './helpers.js';
 
 import type { AuthClaims } from '../middleware/auth.js';
 import type { IdempotencyMiddlewareDeps } from '../middleware/idempotency.js';
@@ -229,7 +233,7 @@ export function buildRoomsRouter(deps: ClassPlanningDeps): Hono<HonoEnv> {
 
   router.post(
     '/',
-    requireRole('admin'),
+    requireCapability('rooms.manage'),
     zValidator('json', CreateRoomRequestSchema),
     idem,
     async (c) => {
@@ -241,7 +245,7 @@ export function buildRoomsRouter(deps: ClassPlanningDeps): Hono<HonoEnv> {
 
   router.patch(
     '/:roomId',
-    requireRole('admin'),
+    requireCapability('rooms.manage'),
     zValidator('param', RoomIdParamSchema),
     zValidator('json', UpdateRoomRequestSchema),
     idem,
@@ -255,7 +259,7 @@ export function buildRoomsRouter(deps: ClassPlanningDeps): Hono<HonoEnv> {
 
   router.delete(
     '/:roomId',
-    requireRole('admin'),
+    requireCapability('rooms.manage'),
     zValidator('param', RoomIdParamSchema),
     async (c) => {
       traceOperation(c, 'rooms.delete');
@@ -282,7 +286,7 @@ export function buildClassSeriesRouter(deps: ClassPlanningDeps): Hono<HonoEnv> {
 
   router.use('*', jwtAuth());
   router.use('*', studioRateLimit() as Parameters<typeof router.use>[1]);
-  router.use('*', requireRole('admin'));
+  router.use('*', requireCapability('classes.write'));
 
   router.post('/', zValidator('json', CreateClassSeriesRequestSchema), idem, async (c) => {
     traceOperation(c, 'classes.series.create');
