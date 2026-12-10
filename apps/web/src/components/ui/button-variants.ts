@@ -1,4 +1,4 @@
-import { cva, type VariantProps } from 'class-variance-authority';
+import { cva } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 
@@ -44,8 +44,6 @@ const buttonClasses = cva(
  * background overrides the base one when the classes are used outside
  * `<Button>` (links styled as buttons).
  */
-export function buttonVariants(
-  props?: VariantProps<typeof buttonClasses> & { readonly className?: string },
-): string {
+export function buttonVariants(props?: Parameters<typeof buttonClasses>[0]): string {
   return cn(buttonClasses(props));
 }
