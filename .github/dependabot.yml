@@ -19,6 +19,13 @@ updates:
       # any bump leaves the patch unused, pnpm fails and the whole grouped
       # PR is blocked. Remove once upstream ships the preview-props fix.
       - dependency-name: '@opennextjs/cloudflare'
+      # Next 16.5 changes load-manifest.external.js and the OpenNext 1.20.10
+      # bundle answers 500 on every route (ReferenceError in the manifest
+      # loader). Stay on 16.4.x until OpenNext is upgraded with Next 16.5.
+      - dependency-name: 'next'
+        versions: ['>=16.5.0']
+      - dependency-name: 'eslint-config-next'
+        versions: ['>=16.5.0']
     # Group minor/patch bumps into one PR each so we get 1-2 PRs/week instead
     # of ~10. Majors stay ungrouped (one PR each) for manual review — they
     # break things (e.g. ESLint 10 vs eslint-plugin-import). See CONTRIBUTING.
