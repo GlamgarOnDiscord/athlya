@@ -8,6 +8,16 @@
 
 ---
 
+## Session 2026-12-10: PR backlog, v1.4 close-out, App Attest
+
+- Dependencies: consolidated Dependabot bumps (#802), GitHub Actions group (#797), `actions/setup-node` 7 (#775). Tailwind 4 (#778) and Babel 8 (#777) closed with `@dependabot ignore this major version`; the superseded single bumps were closed.
+- **#811** (closes #769): managers manage rooms and class series (`rooms.manage` capability for admin and manager). Migration `0056_rooms_managers.sql` (policies only, no column): apply it (staging, then production) **before** deploying the Worker; pgTAP `rooms_managers.sql`.
+- **#814** (closes #659): iOS App Attest. `POST /v1/auth/app-attest/challenge` and `/keys`, assertions verified on login and register next to Play Integrity, keys and counters in Redis. Operator steps: set `APPLE_APP_ATTEST_APP_ID` (`<TeamID>.<bundleId>`) and `APPLE_APP_ATTEST_ENVIRONMENT` on the auth Worker, enable App Attest on the App ID, then a new EAS build with `EXPO_PUBLIC_APP_ATTEST_ENVIRONMENT` (`docs/runbooks/device-attestation.md`). Without the variables App Attest stays off.
+- **#815** (closes #812): one-click subscription to the iCal feed from Google Calendar and Outlook. **#816** (closes #813): room and studio address in the feed `LOCATION`. No migration.
+- Follow-up #817: a room rename or studio address change does not yet move `DTSTAMP`/`SEQUENCE` of the feed events (needs `rooms.updated_at`, expand migration).
+- **#819** (closes #818): `buttonVariants()` merges its classes with tailwind-merge, so outline links (calendar subscribe, error pages, studio dashboard) keep their border.
+- v1.4 is shipped apart from member-to-studio payments and member invoices, which touch billing and wait for Tom (`docs/roadmap/post-1.0.md` § v1.4).
+
 ## Session 2026-10-19/20: Apple Health, cardio charts, UX refresh
 
 - **#691**: Apple Health workout import on iOS (task 18.1), merged; migration `0048_workout_sessions_external_source` (renumbered from 0047). Operator: apply 0048 before deploying the reservations Worker, then a new EAS build.
