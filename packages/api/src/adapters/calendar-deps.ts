@@ -44,6 +44,8 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 export interface CalendarFeedSnapshot {
   readonly credentialsVersion: number;
   readonly studioName: string;
+  /** The studio's postal address on one line, absent when none is set. */
+  readonly studioAddress?: string;
   readonly events: readonly CalendarFeedEvent[];
 }
 
@@ -61,6 +63,10 @@ interface CredentialsRow {
 
 interface FeedRow extends CredentialsRow {
   studio_name: unknown;
+  address_line: unknown;
+  postal_code: unknown;
+  city: unknown;
+  room_name: unknown;
   reservation_id: unknown;
   class_id: unknown;
   status: unknown;
@@ -86,6 +92,23 @@ const isoUtc = (column: string) =>
 const toDate = (value: unknown): Date | null =>
   typeof value === 'string' ? new Date(value) : null;
 
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+/**
+ * The studio's address on one line (`12 rue Oberkampf, 75011 Paris`),
+ * from the settings columns of migration 0055. `undefined` when none of
+ * them is set. The country is left out: a member's calendar is local.
+ */
+function formatStudioAddress(row: {
+  readonly address_line: unknown;
+  readonly postal_code: unknown;
+  readonly city: unknown;
+}): string | undefined {
+  const locality = [text(row.postal_code), text(row.city)].filter((part) => part !== '').join(' ');
+  const address = [text(row.address_line), locality].filter((part) => part !== '').join(', ');
+  return address === '' ? undefined : address;
+}
+
 /**
  * Map the joined rows to feed events. A member may cancel then book the
  * same class again: the live booking supersedes the cancelled one, which
@@ -104,6 +127,7 @@ function toEvents(rows: readonly FeedRow[]): CalendarFeedEvent[] {
     if (startsAt === null || createdAt === null) continue;
     if (row.status !== 'confirmed' && liveClassIds.has(String(row.class_id))) continue;
     const classDeletedAt = toDate(row.class_deleted_at);
+    const roomName = text(row.room_name);
     events.push({
       reservationId: String(row.reservation_id),
       classTitle: String(row.title),
@@ -112,6 +136,7 @@ function toEvents(rows: readonly FeedRow[]): CalendarFeedEvent[] {
       classVersion: Number(row.class_version),
       status: row.status === 'confirmed' && classDeletedAt === null ? 'confirmed' : 'cancelled',
       updatedAt: toDate(row.cancelled_at) ?? classDeletedAt ?? createdAt,
+      ...(roomName === '' ? {} : { roomName }),
     });
   }
   return events;
@@ -143,8 +168,9 @@ export function createCalendarFeedRepoHttp(db: AthlyaDbHttp): CalendarFeedRepo {
       const from = new Date(now.getTime() - FEED_LOOKBACK_DAYS * MS_PER_DAY).toISOString();
       const to = new Date(now.getTime() + FEED_LOOKAHEAD_DAYS * MS_PER_DAY).toISOString();
       // One round trip: the member row (version check), the studio name
-      // and the bookings in the window, LEFT JOINed so a member without
-      // bookings still gets an empty, named calendar.
+      // and address, and the bookings in the window with their live room,
+      // LEFT JOINed so a member without bookings still gets an empty,
+      // named calendar.
       const result: unknown = await withConnectionRetry(() =>
         withTenantHttp(
           db,
@@ -152,6 +178,10 @@ export function createCalendarFeedRepoHttp(db: AthlyaDbHttp): CalendarFeedRepo {
           db.execute(sql`
             SELECT u.credentials_version,
                    s.name AS studio_name,
+                   s.address_line,
+                   s.postal_code,
+                   s.city,
+                   rm.name AS room_name,
                    r.id AS reservation_id,
                    r.class_id,
                    r.status::text AS status,
@@ -171,7 +201,11 @@ export function createCalendarFeedRepoHttp(db: AthlyaDbHttp): CalendarFeedRepo {
                            ON c.id = r.class_id
                           AND c.studio_id = ${claims.studioId}::uuid
                           AND c.starts_at >= ${from}::timestamptz
-                          AND c.starts_at <= ${to}::timestamptz)
+                          AND c.starts_at <= ${to}::timestamptz
+                         LEFT JOIN rooms rm
+                           ON rm.id = c.room_id
+                          AND rm.studio_id = c.studio_id
+                          AND rm.deleted_at IS NULL)
                 ON r.user_id = u.id
                AND r.status IN ('confirmed', 'cancelled')
              WHERE u.id = ${claims.userId}::uuid
@@ -185,9 +219,11 @@ export function createCalendarFeedRepoHttp(db: AthlyaDbHttp): CalendarFeedRepo {
       const rows = rowsOf<FeedRow>(result);
       const first = rows[0];
       if (first === undefined) return null;
+      const studioAddress = formatStudioAddress(first);
       return {
         credentialsVersion: Number(first.credentials_version),
         studioName: String(first.studio_name),
+        ...(studioAddress === undefined ? {} : { studioAddress }),
         events: toEvents(rows),
       };
     },
@@ -237,7 +273,13 @@ export function buildCalendarDeps(
       }
       return {
         kind: 'ok',
-        feed: { studioName: snapshot.studioName, events: snapshot.events },
+        feed: {
+          studioName: snapshot.studioName,
+          ...(snapshot.studioAddress === undefined
+            ? {}
+            : { studioAddress: snapshot.studioAddress }),
+          events: snapshot.events,
+        },
       };
     },
   };

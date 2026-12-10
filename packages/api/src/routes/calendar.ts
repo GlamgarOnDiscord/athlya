@@ -51,11 +51,22 @@ export interface CalendarFeedEvent {
   readonly status: 'confirmed' | 'cancelled';
   /** Last change of the booking: its cancellation, else its creation. */
   readonly updatedAt: Date;
+  /** The live room of the class, absent when it has none. */
+  readonly roomName?: string;
 }
 
 export interface CalendarFeed {
   readonly studioName: string;
+  /** The studio's postal address on one line, absent when none is set. */
+  readonly studioAddress?: string;
   readonly events: readonly CalendarFeedEvent[];
+}
+
+/** `LOCATION` of a booking: its room, the studio, then the studio's address. */
+export function eventLocation(feed: CalendarFeed, event: CalendarFeedEvent): string {
+  return [event.roomName, feed.studioName, feed.studioAddress]
+    .filter((part): part is string => part !== undefined && part !== '')
+    .join(', ');
 }
 
 export type CalendarFeedUrlOutcome =
@@ -122,7 +133,7 @@ export function toIcsCalendar(feed: CalendarFeed): IcsCalendar {
       end: new Date(event.startsAt.getTime() + event.durationMin * MS_PER_MINUTE),
       stamp: event.updatedAt,
       summary: event.classTitle,
-      location: feed.studioName,
+      location: eventLocation(feed, event),
       status: event.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED',
       // A cancellation is a revision of its own, on top of class edits.
       sequence: event.classVersion + (event.status === 'cancelled' ? 1 : 0),

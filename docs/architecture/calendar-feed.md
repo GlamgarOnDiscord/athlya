@@ -16,6 +16,10 @@ The serializer is shared (`@athlya/shared/calendar`), so the one-off download an
 same event for a booking: UTC `DTSTART`/`DTEND` (no `VTIMEZONE`), TEXT escaping, 75-octet folding
 that never splits a UTF-8 character, CRLF line breaks.
 
+The feed's `LOCATION` is the class's live room, the studio name and the studio address (studio
+settings, migration 0055) on one line, each part left out when unknown: `Salle 1, Studio A, 12 rue
+Oberkampf, 75011 Paris`. An archived room is left out. The one-off download sets no `LOCATION`.
+
 ## Token
 
 `token = base64url(payload) "." base64url(HMAC-SHA256(key, "athlya-calendar-feed:" + payload))`
@@ -80,4 +84,3 @@ Content, one round trip:
 - Two-way Google Calendar or Outlook sync (OAuth, writes to the member's calendar) is out of scope:
   it needs a Google Cloud and a Microsoft Entra app registration. The one-click links cover the
   read-only subscription both providers offer.
-- Studio address in `LOCATION` once studios carry one.
