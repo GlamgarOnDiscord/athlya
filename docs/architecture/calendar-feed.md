@@ -5,11 +5,12 @@ feed that keeps every booking in sync. No migration, no change to auth or billin
 
 ## Surfaces
 
-| Surface                            | Where                                  | What                                                                                                     |
-| ---------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| "Ajouter au calendrier"            | Confirmed class card, `/me` bookings   | One-event `.ics` built in the browser, plus a Google Calendar template link. Nothing is sent to the API. |
-| `GET /v1/calendar/feed-url`        | Gateway, `jwtAuth` + `studioRateLimit` | The member's subscription URL, as `https://` and `webcal://`. `Cache-Control: private, no-store`.        |
-| `GET /v1/calendar/feed.ics?token=` | Gateway, public                        | RFC 5545 feed, `text/calendar; charset=utf-8`, `Cache-Control: private, max-age=300`, ETag and 304.      |
+| Surface                            | Where                                  | What                                                                                                                                                              |
+| ---------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Ajouter au calendrier"            | Confirmed class card, `/me` bookings   | One-event `.ics` built in the browser, plus a Google Calendar template link. Nothing is sent to the API.                                                          |
+| One-click subscribe                | `/me`, "Synchroniser mon agenda"       | Links that hand the feed URL to Google Calendar (`cid=webcal://…`), Outlook.com and Outlook on the web (`addfromweb?url=https://…&name=…`). New tab, no referrer. |
+| `GET /v1/calendar/feed-url`        | Gateway, `jwtAuth` + `studioRateLimit` | The member's subscription URL, as `https://` and `webcal://`. `Cache-Control: private, no-store`.                                                                 |
+| `GET /v1/calendar/feed.ics?token=` | Gateway, public                        | RFC 5545 feed, `text/calendar; charset=utf-8`, `Cache-Control: private, max-age=300`, ETag and 304.                                                               |
 
 The serializer is shared (`@athlya/shared/calendar`), so the one-off download and the feed write the
 same event for a booking: UTC `DTSTART`/`DTEND` (no `VTIMEZONE`), TEXT escaping, 75-octet folding
@@ -36,6 +37,11 @@ CALENDAR_FEED_SIGNING_KEY` (gateway secret, at least 32 characters).
   full URL: an accepted trade-off (owner decision, 2026-10-20), since calendar clients subscribe to
   a plain URL and send no headers. A token copied from a log is read-only, scoped to one member,
   and dies with a credential bump or a key rotation.
+- **One-click subscribe hands the token to the chosen provider**: the Google Calendar and Outlook
+  links carry the full feed URL in their own query string, so the provider the member picks
+  receives the token in a navigated URL (and may log it), exactly as when the member pastes the
+  URL into that provider. Only the member's click sends it, to that one provider; the links send
+  no referrer. The same limits apply: read-only, one member, revoked by a credential bump.
 
 ## Data and tenant isolation
 
@@ -71,5 +77,7 @@ Content, one round trip:
 
 ## Later
 
-- Two-way Google Calendar sync (OAuth, writes to the member's calendar) is out of scope.
+- Two-way Google Calendar or Outlook sync (OAuth, writes to the member's calendar) is out of scope:
+  it needs a Google Cloud and a Microsoft Entra app registration. The one-click links cover the
+  read-only subscription both providers offer.
 - Studio address in `LOCATION` once studios carry one.
