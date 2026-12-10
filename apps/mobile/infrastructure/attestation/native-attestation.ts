@@ -92,6 +92,24 @@ export function createDeviceCheckProvider(): DeviceAttestationProvider | null {
 /** Keychain item holding the attested App Attest key id. */
 export const APP_ATTEST_KEY_ID_ITEM = 'athlya.app-attest.key-id';
 
+/** Deadline of each App Attest API call, so a stalled request cannot block the next attempt. */
+export const APP_ATTEST_API_TIMEOUT_MS = 10_000;
+
+/** A refusal from `/v1/auth/app-attest/*`; `permanent` for a 4xx other than 408 and 429. */
+export class AppAttestApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'AppAttestApiError';
+  }
+
+  get permanent(): boolean {
+    return this.status >= 400 && this.status < 500 && this.status !== 408 && this.status !== 429;
+  }
+}
+
 /** The two API calls that attest a key (`/v1/auth/app-attest/*`). */
 export interface AppAttestApi {
   /** A one-time challenge; rejects when the API has App Attest off. */
@@ -107,10 +125,25 @@ export interface AppAttestProviderDeps {
   readonly loadIntegrity?: () => Promise<typeof AppIntegrity>;
 }
 
+/**
+ * App Attest provider. A sign-in never waits for a key to be attested: it
+ * sends a DeviceCheck token while the attestation runs in the background.
+ * A key generated but not yet registered is reused by the next attempt
+ * (Apple allows attesting the same key again) unless the API refused it
+ * for good. A stored key the device can no longer sign with (the app was
+ * reinstalled and the Keychain kept its id) is forgotten, so the next
+ * attempt attests a new one.
+ */
 export function createAppAttestProvider(deps: AppAttestProviderDeps): DeviceAttestationProvider {
   const load = deps.loadIntegrity ?? (() => import('@expo/app-integrity'));
   let pendingKey: Promise<string> | null = null;
+  let unregisteredKeyId: string | null = null;
   let unsupported = false;
+
+  const readStoredKey = async (): Promise<string | null> => {
+    const stored = await deps.storage.getItem(APP_ATTEST_KEY_ID_ITEM);
+    return stored !== null && stored !== '' ? stored : null;
+  };
 
   const attestNewKey = async (): Promise<string> => {
     const integrity = await load();
@@ -119,24 +152,34 @@ export function createAppAttestProvider(deps: AppAttestProviderDeps): DeviceAtte
       throw new Error('App Attest is not supported on this device');
     }
     const challenge = await deps.api.fetchChallenge();
-    const keyId = await integrity.generateKeyAsync();
+    const keyId = unregisteredKeyId ?? (await integrity.generateKeyAsync());
+    unregisteredKeyId = keyId;
     const attestation = await integrity.attestKeyAsync(keyId, challenge);
-    await deps.api.registerKey({ keyId, attestation, challenge });
+    try {
+      await deps.api.registerKey({ keyId, attestation, challenge });
+    } catch (error) {
+      if (error instanceof AppAttestApiError && error.permanent) unregisteredKeyId = null;
+      throw error;
+    }
+    unregisteredKeyId = null;
     await deps.storage.setItem(APP_ATTEST_KEY_ID_ITEM, keyId);
     return keyId;
   };
 
   const ensureKey = (): Promise<string> => {
     if (pendingKey === null) {
-      const attempt = deps.storage
-        .getItem(APP_ATTEST_KEY_ID_ITEM)
-        .then((stored) => (stored !== null && stored !== '' ? stored : attestNewKey()));
+      const attempt = readStoredKey().then((stored) => stored ?? attestNewKey());
       pendingKey = attempt;
       void attempt.catch(() => {
         if (pendingKey === attempt) pendingKey = null;
       });
     }
     return pendingKey;
+  };
+
+  const forgetKey = async (keyId: string): Promise<void> => {
+    pendingKey = null;
+    if ((await readStoredKey()) === keyId) await deps.storage.deleteItem(APP_ATTEST_KEY_ID_ITEM);
   };
 
   const fallback = async (requestHash: string, error: unknown): Promise<AttestationToken> => {
@@ -151,12 +194,22 @@ export function createAppAttestProvider(deps: AppAttestProviderDeps): DeviceAtte
     },
     requestToken: async (requestHash) => {
       if (unsupported) return fallback(requestHash, new Error('App Attest unsupported'));
+      let keyId: string | null;
       try {
-        const keyId = await ensureKey();
+        keyId = await readStoredKey();
+      } catch (error) {
+        return fallback(requestHash, error);
+      }
+      if (keyId === null) {
+        void ensureKey().catch(() => undefined);
+        return fallback(requestHash, new Error('App Attest key not attested yet'));
+      }
+      try {
         const integrity = await load();
         const token = await integrity.generateAssertionAsync(keyId, requestHash);
         return { token, keyId };
       } catch (error) {
+        await forgetKey(keyId).catch(() => undefined);
         return fallback(requestHash, error);
       }
     },
@@ -164,24 +217,48 @@ export function createAppAttestProvider(deps: AppAttestProviderDeps): DeviceAtte
 }
 
 /** `fetch` adapter for {@link AppAttestApi}; the routes are public, like sign-in. */
-export function createAppAttestApi(baseUrl: string, fetchImpl: typeof fetch = fetch): AppAttestApi {
-  const url = (path: string) => new URL(path, baseUrl).toString();
-  return {
-    async fetchChallenge() {
-      const res = await fetchImpl(url('/v1/auth/app-attest/challenge'), { method: 'POST' });
-      if (!res.ok) throw new Error(`app attest challenge: ${String(res.status)}`);
-      const body = (await res.json()) as { challenge?: unknown };
-      if (typeof body.challenge !== 'string') throw new Error('app attest challenge: no challenge');
-      return body.challenge;
-    },
-    async registerKey(input) {
-      const res = await fetchImpl(url('/v1/auth/app-attest/keys'), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input),
+export function createAppAttestApi(
+  baseUrl: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = APP_ATTEST_API_TIMEOUT_MS,
+): AppAttestApi {
+  const call = async <T>(
+    path: string,
+    init: RequestInit,
+    read: (res: Response) => Promise<T>,
+  ): Promise<T> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(new URL(path, baseUrl).toString(), {
+        ...init,
+        signal: controller.signal,
       });
-      if (!res.ok) throw new Error(`app attest key: ${String(res.status)}`);
-    },
+      if (!res.ok) throw new AppAttestApiError(`${path}: ${String(res.status)}`, res.status);
+      return await read(res);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return {
+    fetchChallenge: () =>
+      call('/v1/auth/app-attest/challenge', { method: 'POST' }, async (res) => {
+        const body = (await res.json()) as { challenge?: unknown };
+        if (typeof body.challenge !== 'string') {
+          throw new Error('app attest challenge: no challenge');
+        }
+        return body.challenge;
+      }),
+    registerKey: (input) =>
+      call(
+        '/v1/auth/app-attest/keys',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        },
+        () => Promise.resolve(),
+      ),
   };
 }
 

@@ -197,7 +197,12 @@ export function decodeCbor(bytes: Uint8Array): CborValue {
       case 2:
         return take(argument(info));
       case 3:
-        return new TextDecoder('utf-8', { fatal: true }).decode(take(argument(info)));
+        try {
+          return new TextDecoder('utf-8', { fatal: true }).decode(take(argument(info)));
+        } catch (err) {
+          if (err instanceof AppAttestError) throw err;
+          throw new AppAttestError('cbor_text_invalid');
+        }
       case 4: {
         const length = argument(info);
         const out: CborValue[] = [];

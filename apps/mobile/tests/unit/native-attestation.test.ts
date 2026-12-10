@@ -14,6 +14,7 @@ vi.mock('expo', () => expo);
 
 const {
   APP_ATTEST_KEY_ID_ITEM,
+  AppAttestApiError,
   createAppAttestApi,
   createAppAttestProvider,
   createDeviceCheckProvider,
@@ -185,17 +186,22 @@ function deviceCheckFallback() {
 }
 
 describe('createAppAttestProvider', () => {
-  it('attests a key once, keeps its id and signs each request hash', async () => {
+  it('attests a key in the background, keeps its id and signs each request hash', async () => {
     const native = appIntegrity();
     const api = appAttestApi();
     const storage = memoryStorage();
+    const fallback = deviceCheckFallback();
     const provider = createAppAttestProvider({
       api,
       storage,
-      fallback: null,
+      fallback,
       loadIntegrity: () => Promise.resolve(native as never),
     });
 
+    provider.warmUp();
+    await vi.waitFor(() => {
+      expect(storage.items.get(APP_ATTEST_KEY_ID_ITEM)).toBe('key-0001');
+    });
     await expect(provider.requestToken(REQUEST_HASH)).resolves.toEqual({
       token: 'assertion-0001',
       keyId: 'key-0001',
@@ -209,11 +215,30 @@ describe('createAppAttestProvider', () => {
       attestation: 'attestation-0001',
       challenge: 'challenge-0001',
     });
-    expect(storage.items.get(APP_ATTEST_KEY_ID_ITEM)).toBe('key-0001');
     expect(native.generateAssertionAsync.mock.calls).toEqual([
       ['key-0001', REQUEST_HASH],
       ['key-0001', 'other-hash'],
     ]);
+    expect(fallback.requestToken).not.toHaveBeenCalled();
+  });
+
+  it('sends DeviceCheck instead of waiting while the key is being attested', async () => {
+    const native = appIntegrity();
+    const api = appAttestApi();
+    api.fetchChallenge.mockReturnValueOnce(new Promise<string>(() => undefined));
+    const fallback = deviceCheckFallback();
+    const provider = createAppAttestProvider({
+      api,
+      storage: memoryStorage(),
+      fallback,
+      loadIntegrity: () => Promise.resolve(native as never),
+    });
+
+    provider.warmUp();
+    await expect(provider.requestToken(REQUEST_HASH)).resolves.toEqual({
+      token: 'devicecheck-0000',
+    });
+    expect(native.generateAssertionAsync).not.toHaveBeenCalled();
   });
 
   it('reuses a key id kept in the Keychain', async () => {
@@ -233,14 +258,65 @@ describe('createAppAttestProvider', () => {
     expect(native.generateKeyAsync).not.toHaveBeenCalled();
   });
 
-  it('falls back to DeviceCheck when the key cannot be attested, and retries next time', async () => {
+  it('attests the same key again after a transient registration failure', async () => {
     const native = appIntegrity();
     const api = appAttestApi();
-    api.registerKey.mockRejectedValueOnce(new Error('app attest key: 503'));
+    api.registerKey.mockRejectedValueOnce(new AppAttestApiError('keys: 503', 503));
     const storage = memoryStorage();
-    const fallback = deviceCheckFallback();
     const provider = createAppAttestProvider({
       api,
+      storage,
+      fallback: deviceCheckFallback(),
+      loadIntegrity: () => Promise.resolve(native as never),
+    });
+
+    provider.warmUp();
+    await vi.waitFor(() => {
+      expect(api.registerKey).toHaveBeenCalledTimes(1);
+    });
+    await vi.waitFor(() => {
+      provider.warmUp();
+      expect(storage.items.get(APP_ATTEST_KEY_ID_ITEM)).toBe('key-0001');
+    });
+    expect(native.generateKeyAsync).toHaveBeenCalledTimes(1);
+    expect(native.attestKeyAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('generates a new key once the API refused the previous one for good', async () => {
+    const native = appIntegrity({
+      generateKeyAsync: vi.fn().mockResolvedValueOnce('key-0001').mockResolvedValueOnce('key-0002'),
+    });
+    const api = appAttestApi();
+    api.registerKey.mockRejectedValueOnce(new AppAttestApiError('keys: 422', 422));
+    const storage = memoryStorage();
+    const provider = createAppAttestProvider({
+      api,
+      storage,
+      fallback: deviceCheckFallback(),
+      loadIntegrity: () => Promise.resolve(native as never),
+    });
+
+    provider.warmUp();
+    await vi.waitFor(() => {
+      expect(api.registerKey).toHaveBeenCalledTimes(1);
+    });
+    await vi.waitFor(() => {
+      provider.warmUp();
+      expect(storage.items.get(APP_ATTEST_KEY_ID_ITEM)).toBe('key-0002');
+    });
+  });
+
+  it('forgets a kept key the device can no longer sign with, then attests a new one', async () => {
+    const native = appIntegrity({
+      generateAssertionAsync: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('invalid key'))
+        .mockResolvedValue('assertion-0002'),
+    });
+    const storage = memoryStorage({ [APP_ATTEST_KEY_ID_ITEM]: 'key-from-old-install' });
+    const fallback = deviceCheckFallback();
+    const provider = createAppAttestProvider({
+      api: appAttestApi(),
       storage,
       fallback,
       loadIntegrity: () => Promise.resolve(native as never),
@@ -249,11 +325,15 @@ describe('createAppAttestProvider', () => {
     await expect(provider.requestToken(REQUEST_HASH)).resolves.toEqual({
       token: 'devicecheck-0000',
     });
-    expect(storage.items.size).toBe(0);
-    await expect(provider.requestToken(REQUEST_HASH)).resolves.toMatchObject({
+    expect(storage.items.has(APP_ATTEST_KEY_ID_ITEM)).toBe(false);
+    provider.warmUp();
+    await vi.waitFor(() => {
+      expect(storage.items.get(APP_ATTEST_KEY_ID_ITEM)).toBe('key-0001');
+    });
+    await expect(provider.requestToken(REQUEST_HASH)).resolves.toEqual({
+      token: 'assertion-0002',
       keyId: 'key-0001',
     });
-    expect(native.generateKeyAsync).toHaveBeenCalledTimes(2);
   });
 
   it('uses DeviceCheck for good on a device without App Attest', async () => {
@@ -305,9 +385,42 @@ describe('createAppAttestApi', () => {
       ['https://api.athlya.test/v1/auth/app-attest/challenge', 'POST'],
       ['https://api.athlya.test/v1/auth/app-attest/keys', 'POST'],
     ]);
+    const registration = fetchImpl.mock.calls[1]?.[1];
+    expect(registration?.headers).toEqual({ 'content-type': 'application/json' });
+    expect(registration?.body).toBe(
+      JSON.stringify({ keyId: 'k', attestation: 'a', challenge: 'c' }),
+    );
 
     fetchImpl.mockResolvedValue(new Response(null, { status: 503 }));
-    await expect(api.fetchChallenge()).rejects.toThrow('503');
+    const unavailable = await api.fetchChallenge().catch((error: unknown) => error);
+    expect(unavailable).toBeInstanceOf(AppAttestApiError);
+    expect((unavailable as InstanceType<typeof AppAttestApiError>).permanent).toBe(false);
+    fetchImpl.mockResolvedValue(new Response(null, { status: 422 }));
+    const refused = await api
+      .registerKey({ keyId: 'k', attestation: 'a', challenge: 'c' })
+      .catch((error: unknown) => error);
+    expect((refused as InstanceType<typeof AppAttestApiError>).permanent).toBe(true);
+  });
+
+  it('aborts a call that outlives its deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn(
+        (_input: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new Error('aborted'));
+            });
+          }),
+      );
+      const api = createAppAttestApi('https://api.athlya.test', fetchImpl as typeof fetch, 1_000);
+      const pending = api.fetchChallenge();
+      const assertion = expect(pending).rejects.toThrow('aborted');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

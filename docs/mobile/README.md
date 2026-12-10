@@ -303,12 +303,14 @@ token through the `DeviceAttestationProvider` port (`infrastructure/attestation/
   prepared once, with `EXPO_PUBLIC_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER`, when the sign-in or
   registration screen opens, then `requestIntegrityCheckAsync(requestHash)` runs per request.
 - **iOS, App Attest** (when the build sets `EXPO_PUBLIC_APP_ATTEST_ENVIRONMENT`): on the first
-  sign-in screen the app generates a Secure Enclave key with `@expo/app-integrity`, attests it
+  sign-in or registration screen the app generates a Secure Enclave key with `@expo/app-integrity`, attests it
   with a challenge from `POST /v1/auth/app-attest/challenge`, registers it with
   `POST /v1/auth/app-attest/keys` and keeps its id in the Keychain
-  (`athlya.app-attest.key-id`). Each sign-in then sends `generateAssertionAsync(keyId,
-requestHash)` and the key id. Unsupported device, attestation not finished yet or refused, or a
-  native error: DeviceCheck instead.
+  (`athlya.app-attest.key-id`). Each sign-in or registration then sends
+  `generateAssertionAsync(keyId, requestHash)` and the key id. It never waits for the attestation:
+  while the key is not registered yet, on an unsupported device, or on a native error, it sends a
+  DeviceCheck token instead and attests in the background. A kept key the device can no longer
+  sign with is forgotten and replaced.
 - **iOS, DeviceCheck**: `DCDevice.generateToken` through the local Expo module
   `modules/device-check` (`AthlyaDeviceCheck`).
 

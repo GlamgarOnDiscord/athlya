@@ -227,6 +227,7 @@ const appAttestKeyRoute = createRoute({
           }),
         },
       },
+      required: true,
     },
   },
   responses: {
@@ -254,6 +255,17 @@ const deviceAttestationDescription =
   'The signal is off by default; with `DEVICE_ATTESTATION_MODE=enforce` a presented attestation ' +
   'that fails answers 403 `device_attestation_failed`.';
 
+const deviceAttestationHeaders = z.object({
+  'cf-turnstile-token': z.string().min(1).openapi({ description: 'Cloudflare Turnstile token.' }),
+  'x-device-attestation-platform': z.enum(['android', 'ios']).optional(),
+  'x-device-attestation-token': z.string().min(1).max(16_384).optional().openapi({
+    description: 'Play Integrity token, DeviceCheck token or App Attest assertion.',
+  }),
+  'x-device-attestation-key-id': z.string().min(1).max(64).optional().openapi({
+    description: 'Attested App Attest key id, with an App Attest assertion only.',
+  }),
+});
+
 const registerRoute = createRoute({
   method: 'post',
   path: '/v1/auth/register',
@@ -261,6 +273,7 @@ const registerRoute = createRoute({
   summary: 'Register a new member',
   description: deviceAttestationDescription,
   request: {
+    headers: deviceAttestationHeaders,
     body: {
       content: { 'application/json': { schema: RegisterRequestSchema } },
       required: true,
@@ -289,6 +302,7 @@ const loginRoute = createRoute({
   summary: 'Authenticate with email + password',
   description: deviceAttestationDescription,
   request: {
+    headers: deviceAttestationHeaders,
     body: {
       content: { 'application/json': { schema: LoginRequestSchema } },
       required: true,

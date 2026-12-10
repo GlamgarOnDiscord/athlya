@@ -73,14 +73,17 @@ app_attest_challenge_invalid` when unknown or spent), then checks the attestatio
    same `requestHash` as Android, and the key id header. The server checks the signature over
    SHA-256(authenticatorData ‖ SHA-256(requestHash)) with the stored key, the `rpIdHash`, and that
    the counter went up; the counter only moves forward, in one Lua call, so a replayed assertion
-   fails `counter_replayed`. Other reasons: `app_attest_key_unknown`, `signature_invalid`,
+   fails `counter_replayed`. Other reasons: `app_attest_key_unknown`, `signature_mismatch`,
    `app_id_mismatch`. Verdicts carry `method: app_attest` and `requestBound: true`.
 
-Until its key is attested (the first sign-in after install can run out the 2 s budget while it
-is), and whenever App Attest fails on the device, the app sends a DeviceCheck token instead. A key
-the server no longer knows (expired after 400 days unused) is logged `app_attest_key_unknown`; the
-app keeps sending it until it is reinstalled. That is acceptable in `report`; a re-attestation flow
-comes before `enforce` relies on App Attest.
+A sign-in never waits for the attestation: until its key is registered, and whenever App Attest
+fails on the device, the app sends a DeviceCheck token and attests in the background (a key whose
+registration failed for a transient reason is attested again, a key the API refused is replaced).
+When the device can no longer sign with the key it kept (the app was reinstalled and the Keychain
+kept the id), the app forgets it and attests a new one. A key the server no longer knows (expired
+after 400 days unused) is logged `app_attest_key_unknown`, and the app keeps sending it because it
+gets no signal back. That is acceptable in `report`; a re-attestation signal comes before `enforce`
+relies on App Attest.
 
 **iOS (DeviceCheck).** The server validates the `DCDevice` token with Apple's
 `validate_device_token`. This proves a genuine Apple device running an app of the team, but a
@@ -146,7 +149,7 @@ devices.
 
 - Each attested request makes one verify call (Play Integrity `decodeIntegrityToken` or Apple
   `validate_device_token`), except App Attest assertions, which are checked locally against the key
-  kept in Redis (two Redis calls, no call to Apple). On Android, a separate Google OAuth token call precedes it when the
+  kept in Redis (three Redis calls: two reads and the counter update, no call to Apple). On Android, a separate Google OAuth token call precedes it when the
   isolate has no cached access token (about once per isolate and hour).
 - Each of these fetches has its own 3 s bound, and the bound covers the whole call: connection,
   response headers and reading the response body. A provider that stalls mid-body is cut off like

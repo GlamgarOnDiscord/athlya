@@ -298,6 +298,10 @@ export function buildAuthRouter(deps: AuthDeps): Hono<HonoEnv> {
     }
     const body = readValidated<z.infer<typeof AppAttestKeyRequestSchema>>(c, 'json');
     if (!(await store.consumeChallenge(body.challenge))) {
+      c.get('logger')?.warn('app attest key refused', {
+        traceId: c.get('traceId'),
+        reason: 'challenge_invalid',
+      });
       return appAttestProblem(c, 422, 'app_attest_challenge_invalid', 'Unprocessable Content');
     }
     try {

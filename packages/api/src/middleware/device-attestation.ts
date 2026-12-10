@@ -809,7 +809,7 @@ export function deviceAttestation(
     const token = nonEmpty(c.req.header(DEVICE_ATTESTATION_TOKEN_HEADER));
     const keyId = nonEmpty(c.req.header(DEVICE_ATTESTATION_KEY_ID_HEADER));
 
-    if (rawPlatform === undefined && token === undefined) {
+    if (rawPlatform === undefined && token === undefined && keyId === undefined) {
       logger.info('device attestation absent', { traceId, mode, action });
       await next();
       return;

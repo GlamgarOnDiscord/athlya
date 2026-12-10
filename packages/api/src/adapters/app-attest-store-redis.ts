@@ -11,8 +11,8 @@
  *     the same counter cannot both pass.
  *
  * Key and counter expire after 400 days without a sign-in (refreshed on
- * every accepted assertion); the app attests a new key when its old one
- * is unknown. Nothing here identifies a person: a key id is a hash of a
+ * every accepted assertion); the app attests a new key when it can no
+ * longer sign with its old one. Nothing here identifies a person: a key id is a hash of a
  * device key, and no user id is stored next to it.
  */
 

@@ -306,6 +306,12 @@ describe('decoders', () => {
     );
   });
 
+  it('turns malformed UTF-8 in a CBOR text item into an AppAttestError', () => {
+    expect(() => decodeCbor(new Uint8Array([0x61, 0xff]))).toThrow(
+      expect.objectContaining({ reason: 'cbor_text_invalid' }),
+    );
+  });
+
   it('left-pads short ECDSA integers and drops sign bytes', () => {
     const der = new Uint8Array([0x30, 0x07, 0x02, 0x01, 0x05, 0x02, 0x02, 0x00, 0x90]);
     const raw = ecdsaDerToRaw(der, 32);
@@ -336,6 +342,7 @@ class MemoryAppAttestStore implements AppAttestStore {
 
   saveKey(keyId: string, key: AppAttestKey) {
     this.keys.set(keyId, key);
+    this.counters.set(keyId, key.counter);
     return Promise.resolve();
   }
 
@@ -346,7 +353,8 @@ class MemoryAppAttestStore implements AppAttestStore {
   }
 
   advanceCounter(keyId: string, counter: number) {
-    if (counter <= (this.counters.get(keyId) ?? 0)) return Promise.resolve(false);
+    const current = this.counters.get(keyId);
+    if (current === undefined || counter <= current) return Promise.resolve(false);
     this.counters.set(keyId, counter);
     return Promise.resolve(true);
   }
@@ -445,6 +453,18 @@ describe('deviceAttestation middleware — iOS (App Attest)', () => {
     const { res, verdict } = await runMiddleware(middlewareEnv(), headers, store);
     expect(res?.status).toBe(403);
     expect(verdict).toMatchObject({ outcome: 'fail' });
+  });
+
+  it('enforce: refuses a key id sent without a platform or a token', async () => {
+    const { store } = await storeWithKey();
+    const { res, next, verdict } = await runMiddleware(
+      middlewareEnv(),
+      { 'cf-turnstile-token': TURNSTILE_TOKEN, 'x-device-attestation-key-id': KEY_ID },
+      store,
+    );
+    expect(res?.status).toBe(403);
+    expect(next).not.toHaveBeenCalled();
+    expect(verdict).toMatchObject({ outcome: 'fail', reasons: ['platform_invalid'] });
   });
 
   it('enforce: refuses an unknown key id', async () => {
