@@ -592,12 +592,12 @@ function buildEnvelope(state: SpanState, serviceName: string, environment: strin
 /* ------------------------------------------------------------------ */
 
 /**
- * Determine the route template attached to this request. Hono
- * populates `c.req.routePath` with the matched route (`/v1/classes/:id`)
- * on the final matched handler. Middleware-scoped contexts — and the
- * 404 fallback — may leave it empty or `'/'`; we fall back to the
- * request pathname in those cases so the attribute is always
- * present.
+ * Determine the route template attached to this request
+ * (`/v1/classes/:id`). The `routePath` resolver from the tracing
+ * options is asked first; `c.req.routePath` is the fallback for
+ * callers without one. When neither yields a template (404 fallback,
+ * middleware-only match, or an empty / `'/'` value) we use the
+ * request pathname so the attribute is always present.
  */
 function deriveRoute(
   c: TracingContext,

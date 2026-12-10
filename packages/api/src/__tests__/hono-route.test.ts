@@ -31,4 +31,21 @@ describe('handlerRoutePath', () => {
     expect(res.status).toBe(404);
     expect(seen()).toBeUndefined();
   });
+
+  it('ignores wildcard middleware registered after the handler', async () => {
+    const { app, seen } = appCapturingRoute();
+    const admin = new Hono();
+    admin.use('*', async (_c, next) => {
+      await next();
+    });
+    admin.get('/stats', (c) => c.text('stats'));
+    app.route('/v1/admin', admin);
+    app.use('/v1/*', async (_c, next) => {
+      await next();
+    });
+
+    const res = await app.request('/v1/classes/7');
+    expect(res.status).toBe(200);
+    expect(seen()).toBe('/v1/classes/:id');
+  });
 });
