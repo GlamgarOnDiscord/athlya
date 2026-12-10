@@ -57,7 +57,7 @@
     "@athlya/shared": "workspace:*",
     "@neondatabase/serverless": "^1.2.2",
     "drizzle-orm": "^0.45.4",
-    "postgres": "^3.4.9"
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
     "@athlya/eslint-config": "workspace:*",
