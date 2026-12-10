@@ -9,16 +9,72 @@ release exists. Only reached via micromatch/fast-glob in dev and CLI tooling \
 (eslint-config-next, shadcn CLI, ts-morph) that expands repo-authored globs, \
 never user input. Drop once braces publishes a fix or the consumers move off it."""
 
-# The entry below arrives with the Expo toolchain of apps/mobile (issue #638)
-# and never reaches the shipped app bundle. uuid and postcss-selector-parser,
-# also pulled in by that toolchain, are fixed by scoped overrides in
-# pnpm-workspace.yaml instead. See docs/security/build-time-advisories.md.
+# The entries below have no fix in the major their consumers depend on. See
+# docs/security/build-time-advisories.md.
 
 [[IgnoredVulns]]
-id = "GHSA-86w9-cpqp-85rv"
-ignoreUntil = 2027-01-17T00:00:00Z
-reason = """node-forge <=1.4.0 accepts malformed PKCS#1 v1.5 signatures. No fixed \
-release exists. Only reached via @expo/cli (dev-server certificates and \
-expo-updates manifest signing, which the app does not use); never bundled into \
-the app and never verifies third-party signatures. Drop once node-forge ships a \
-fix or @expo/cli moves off it."""
+id = "GHSA-3g3m-2fjr-6pw4"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """glob <14.0.6 ignore/AbortSignal bypasses. Fixed only in glob 14. Only reached \
+at build and test time: @opennextjs/cloudflare (glob 13) and \
+@node-minify/core, archiver-utils via testcontainers (glob 10) walk repo-owned \
+build output, never user-supplied paths. Drop once those consumers move to glob 14."""
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """glob <14.0.6 ignore/AbortSignal bypasses. Fixed only in glob 14. Only reached \
+at build and test time: @opennextjs/cloudflare (glob 13) and \
+@node-minify/core, archiver-utils via testcontainers (glob 10) walk repo-owned \
+build output, never user-supplied paths. Drop once those consumers move to glob 14."""
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """glob <14.0.6 ignore/AbortSignal bypasses. Fixed only in glob 14. Only reached \
+at build and test time: @opennextjs/cloudflare (glob 13) and \
+@node-minify/core, archiver-utils via testcontainers (glob 10) walk repo-owned \
+build output, never user-supplied paths. Drop once those consumers move to glob 14."""
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """minimatch <11.0.8 escape and globparts amplification. Fixed only in \
+minimatch 11. Only reached through glob 10 (build and test tooling above) and \
+@expo/fingerprint (Expo build), on repo-authored patterns, never user input. \
+Drop once those consumers move to minimatch 11."""
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """minimatch <11.0.8 escape and globparts amplification. Fixed only in \
+minimatch 11. Only reached through glob 10 (build and test tooling above) and \
+@expo/fingerprint (Expo build), on repo-authored patterns, never user input. \
+Drop once those consumers move to minimatch 11."""
+
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """css-what <8.1.0 stack exhaustion and delimiter re-emission on hostile \
+selectors. Fixed only in css-what 8; css-select 5 (via react-native-svg) needs \
+css-what 6. css-what only runs behind SvgCss / SvgCssUri / SvgWithCss, which \
+the app never imports (it draws QR codes and charts with plain Svg elements), \
+so no selector reaches it. Drop once react-native-svg moves to css-select 6."""
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """css-what <8.1.0 stack exhaustion and delimiter re-emission on hostile \
+selectors. Fixed only in css-what 8; css-select 5 (via react-native-svg) needs \
+css-what 6. css-what only runs behind SvgCss / SvgCssUri / SvgWithCss, which \
+the app never imports (it draws QR codes and charts with plain Svg elements), \
+so no selector reaches it. Drop once react-native-svg moves to css-select 6."""
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-03-10T00:00:00Z
+reason = """css-what <8.1.0 stack exhaustion and delimiter re-emission on hostile \
+selectors. Fixed only in css-what 8; css-select 5 (via react-native-svg) needs \
+css-what 6. css-what only runs behind SvgCss / SvgCssUri / SvgWithCss, which \
+the app never imports (it draws QR codes and charts with plain Svg elements), \
+so no selector reaches it. Drop once react-native-svg moves to css-select 6."""
