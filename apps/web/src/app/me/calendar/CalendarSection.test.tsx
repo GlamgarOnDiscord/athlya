@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiServerError, type ApiClient } from '../../../lib/api/client';
 import { createTranslator } from '../../../lib/i18n/t';
 
-import { CalendarSection } from './CalendarSection';
+import { CalendarSection, subscribeLinks } from './CalendarSection';
 
 const t = createTranslator('fr');
 
@@ -79,6 +79,29 @@ describe('<CalendarSection />', () => {
     expect(screen.getByRole('status').textContent).toBe(t('calendar.sync.copyError'));
   });
 
+  it('offers one-click subscribe links for Google and Outlook in a new tab', async () => {
+    const https = WEBCAL.replace('webcal:', 'https:');
+    const get = routes(async () => ({ httpsUrl: https, webcalUrl: WEBCAL }));
+    render(<CalendarSection client={clientWith(get)} t={t} />);
+
+    const google = await screen.findByRole('link', {
+      name: new RegExp(t('calendar.sync.subscribeGoogle'), 'u'),
+    });
+    const googleUrl = new URL(google.getAttribute('href') ?? '');
+    expect(googleUrl.origin).toBe('https://calendar.google.com');
+    expect(googleUrl.searchParams.get('cid')).toBe(WEBCAL);
+    expect(google.getAttribute('target')).toBe('_blank');
+    expect(google.getAttribute('rel')).toBe('noopener noreferrer');
+
+    const outlook = screen.getByRole('link', {
+      name: new RegExp(`^${t('calendar.sync.subscribeOutlook')}`, 'u'),
+    });
+    const outlookUrl = new URL(outlook.getAttribute('href') ?? '');
+    expect(outlookUrl.origin).toBe('https://outlook.live.com');
+    expect(outlookUrl.searchParams.get('url')).toBe(https);
+    expect(outlookUrl.searchParams.get('name')).toBe(t('calendar.sync.calendarName'));
+  });
+
   it('hides the URL when the feed is not configured', async () => {
     const get = routes(async () => Promise.reject(new ApiServerError('not configured', 503)));
     render(<CalendarSection client={clientWith(get)} t={t} />);
@@ -86,5 +109,21 @@ describe('<CalendarSection />', () => {
     const unavailable = await screen.findByText(t('calendar.sync.unavailable'));
     expect(unavailable.getAttribute('role')).toBe('status');
     expect(screen.queryByLabelText(t('calendar.sync.urlLabel'))).toBeNull();
+  });
+});
+
+describe('subscribeLinks', () => {
+  it('derives every provider link from the feed, encoding the token', () => {
+    const links = subscribeLinks(
+      { webcalUrl: WEBCAL, httpsUrl: 'https://api.athlya.test/v1/calendar/feed.ics?token=a&b' },
+      'Athlya & co',
+    );
+    expect(links.map((l) => l.id)).toEqual(['google', 'outlook', 'microsoft365']);
+    const m365 = new URL(links[2]?.href ?? '');
+    expect(m365.origin).toBe('https://outlook.office.com');
+    expect(m365.searchParams.get('url')).toBe(
+      'https://api.athlya.test/v1/calendar/feed.ics?token=a&b',
+    );
+    expect(m365.searchParams.get('name')).toBe('Athlya & co');
   });
 });
