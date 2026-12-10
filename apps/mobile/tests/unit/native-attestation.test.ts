@@ -336,6 +336,52 @@ describe('createAppAttestProvider', () => {
     });
   });
 
+  it('keeps a replacement attestation running when a second assertion fails late', async () => {
+    let failLateAssertion: (error: Error) => void = () => undefined;
+    const lateAssertion = new Promise<string>((_resolve, reject) => {
+      failLateAssertion = reject;
+    });
+    const native = appIntegrity({
+      generateAssertionAsync: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('invalid key'))
+        .mockReturnValueOnce(lateAssertion),
+    });
+    let finishRegistration: () => void = () => undefined;
+    const api = appAttestApi();
+    api.registerKey.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishRegistration = resolve;
+      }),
+    );
+    const storage = memoryStorage({ [APP_ATTEST_KEY_ID_ITEM]: 'key-from-old-install' });
+    const provider = createAppAttestProvider({
+      api,
+      storage,
+      fallback: deviceCheckFallback(),
+      loadIntegrity: () => Promise.resolve(native as never),
+    });
+
+    const first = provider.requestToken(REQUEST_HASH);
+    const second = provider.requestToken(REQUEST_HASH);
+    await expect(first).resolves.toEqual({ token: 'devicecheck-0000' });
+    provider.warmUp();
+    await vi.waitFor(() => {
+      expect(api.registerKey).toHaveBeenCalledTimes(1);
+    });
+
+    failLateAssertion(new Error('invalid key'));
+    await expect(second).resolves.toEqual({ token: 'devicecheck-0000' });
+    provider.warmUp();
+    finishRegistration();
+
+    await vi.waitFor(() => {
+      expect(storage.items.get(APP_ATTEST_KEY_ID_ITEM)).toBe('key-0001');
+    });
+    expect(native.generateKeyAsync).toHaveBeenCalledTimes(1);
+    expect(api.registerKey).toHaveBeenCalledTimes(1);
+  });
+
   it('uses DeviceCheck for good on a device without App Attest', async () => {
     const native = appIntegrity({ isSupported: false });
     const fallback = deviceCheckFallback();

@@ -308,9 +308,10 @@ token through the `DeviceAttestationProvider` port (`infrastructure/attestation/
   `POST /v1/auth/app-attest/keys` and keeps its id in the Keychain
   (`athlya.app-attest.key-id`). Each sign-in or registration then sends
   `generateAssertionAsync(keyId, requestHash)` and the key id. It never waits for the attestation:
-  while the key is not registered yet, on an unsupported device, or on a native error, it sends a
-  DeviceCheck token instead and attests in the background. A kept key the device can no longer
-  sign with is forgotten and replaced.
+  while the key is not registered yet it sends a DeviceCheck token and the attestation goes on in
+  the background. A device without App Attest always sends DeviceCheck tokens. A kept key the
+  device can no longer sign with is forgotten, that request sends a DeviceCheck token, and the
+  next sign-in or registration starts attesting a new key.
 - **iOS, DeviceCheck**: `DCDevice.generateToken` through the local Expo module
   `modules/device-check` (`AthlyaDeviceCheck`).
 

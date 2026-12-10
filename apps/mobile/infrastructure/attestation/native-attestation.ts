@@ -136,13 +136,14 @@ export interface AppAttestProviderDeps {
  */
 export function createAppAttestProvider(deps: AppAttestProviderDeps): DeviceAttestationProvider {
   const load = deps.loadIntegrity ?? (() => import('@expo/app-integrity'));
-  let pendingKey: Promise<string> | null = null;
+  let pending: { readonly promise: Promise<string>; keyId: string | null } | null = null;
+  const forgotten = new Set<string>();
   let unregisteredKeyId: string | null = null;
   let unsupported = false;
 
   const readStoredKey = async (): Promise<string | null> => {
     const stored = await deps.storage.getItem(APP_ATTEST_KEY_ID_ITEM);
-    return stored !== null && stored !== '' ? stored : null;
+    return stored !== null && stored !== '' && !forgotten.has(stored) ? stored : null;
   };
 
   const attestNewKey = async (): Promise<string> => {
@@ -167,19 +168,31 @@ export function createAppAttestProvider(deps: AppAttestProviderDeps): DeviceAtte
   };
 
   const ensureKey = (): Promise<string> => {
-    if (pendingKey === null) {
-      const attempt = readStoredKey().then((stored) => stored ?? attestNewKey());
-      pendingKey = attempt;
-      void attempt.catch(() => {
-        if (pendingKey === attempt) pendingKey = null;
-      });
+    if (pending?.keyId != null && forgotten.has(pending.keyId)) pending = null;
+    if (pending === null) {
+      const attempt = {
+        promise: readStoredKey().then((stored) => stored ?? attestNewKey()),
+        keyId: null as string | null,
+      };
+      pending = attempt;
+      attempt.promise.then(
+        (keyId) => {
+          attempt.keyId = keyId;
+        },
+        () => {
+          if (pending === attempt) pending = null;
+        },
+      );
     }
-    return pendingKey;
+    return pending.promise;
   };
 
+  // Only the attempt that produced this key is dropped: a replacement already
+  // under way, started by a concurrent sign-in, keeps running.
   const forgetKey = async (keyId: string): Promise<void> => {
-    pendingKey = null;
-    if ((await readStoredKey()) === keyId) await deps.storage.deleteItem(APP_ATTEST_KEY_ID_ITEM);
+    forgotten.add(keyId);
+    const stored = await deps.storage.getItem(APP_ATTEST_KEY_ID_ITEM);
+    if (stored === keyId) await deps.storage.deleteItem(APP_ATTEST_KEY_ID_ITEM);
   };
 
   const fallback = async (requestHash: string, error: unknown): Promise<AttestationToken> => {
