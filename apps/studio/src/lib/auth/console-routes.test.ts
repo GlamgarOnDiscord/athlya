@@ -25,6 +25,7 @@ describe('canOpenRoute', () => {
     expect(canOpenRoute('manager', '/dashboard/classes')).toBe(true);
     expect(canOpenRoute('manager', '/dashboard/programs')).toBe(true);
     expect(canOpenRoute('manager', '/dashboard/team')).toBe(true);
+    expect(canOpenRoute('manager', '/dashboard/rooms')).toBe(true);
     expect(canOpenRoute('manager', '/dashboard/audit')).toBe(true);
     expect(canOpenRoute('manager', MEMBER_FILE)).toBe(true);
     expect(canOpenRoute('manager', '/dashboard/billing')).toBe(false);
