@@ -79,6 +79,14 @@
       "ghsa": "GHSA-6jpm-p5cq-9q44",
       "added": "2026-12-10",
       "remove_when": "@node-minify/terser (via @opennextjs/aws) depends on terser >=5.51.3"
+    },
+    "glob@>=13.0.0 <13.0.7": {
+      "pinned": "^13.0.7",
+      "reason": "Fixes AbortSignal cancellation bypass that lets a glob walk continue after its timeout; reached only at build time through @opennextjs/cloudflare, which resolves glob 13.0.6. GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c stay ignored in osv-scanner.toml (fixed in glob 14 only)",
+      "cve": null,
+      "ghsa": "GHSA-3g3m-2fjr-6pw4",
+      "added": "2026-12-10",
+      "remove_when": "@opennextjs/cloudflare depends on glob >=13.0.7"
     }
   }
 }

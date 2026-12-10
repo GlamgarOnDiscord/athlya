@@ -29,6 +29,7 @@ override scopé dans `pnpm-workspace.yaml` :
 - `uuid@<11.1.1` → `^11.1.1` ([GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq)), via `@expo/config-plugins` > `xcode`. `xcode@3` appelle `require('uuid').v4()`, que uuid 11 expose toujours en CommonJS ; un `expo prebuild --platform ios` passe avec l'override.
 - `postcss-selector-parser@<7.1.6` → `^7.1.6` ([GHSA-rj75-hqrm-r3gf](https://github.com/advisories/GHSA-rj75-hqrm-r3gf)), via `nativewind` > `react-native-css-interop` > `tailwindcss@3` et `postcss-nested`. Un `expo export --platform ios` passe avec l'override.
 - `terser@<5.51.3` → `^5.51.3` ([GHSA-6jpm-p5cq-9q44](https://github.com/advisories/GHSA-6jpm-p5cq-9q44)), via `@opennextjs/aws` > `@node-minify/terser`, qui fige terser 5.36.0. Le build OpenNext du web et du studio passe avec l'override.
+- `glob@>=13.0.0 <13.0.7` → `^13.0.7` ([GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)), via `@opennextjs/cloudflare`. Les deux autres avis `glob` du tableau restent ignorés : ils ne sont corrigés qu'en glob 14.
 
 `node-forge` ([GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv)) est corrigé en 1.4.1 ; le lockfile résout 1.4.4 et l'ignore OSV est retiré.
 
