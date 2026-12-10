@@ -1,12 +1,22 @@
 # Athlya Platform — Progress & Remaining Work
 
-**Dernière mise à jour :** Session 2026-10-17/18 — clôture des issues : 45 PRs mergées sur `master`, 31 issues fermées (dont les P0 #117, #122, #224, #405, #404, #497, #498), migrations 0031 → 0041 livrées (#628, purge RGPD, fermée par #630). Le code est complet côté repo ; il reste des étapes opérateur, consolidées dans la section [Session 2026-10-17/18 — clôture des issues](#session-2026-101718--clôture-des-issues).
-**Mise à jour précédente :** Session 2026-06-16 — Ops sprint: migrations Neon 0000-0017 appliquées sur staging+production, RLS cutover `athlya_app` (NOBYPASSRLS — piège Console Neon documenté → role recréé via SQL), Stripe secrets + webhooks (staging PR #269 + prod PR #292), R2 buckets + Queues Cloudflare provisionnés, JWT keypairs générés, Upstash Redis configuré. Issues closes : #268 (PR #291), #270 (PR #292), #279 (direct). + esbuild/postcss overrides (#290), Sentry CRON alert (#286). Tasks.md CN.6.4 cochée (PR #293 — code existait déjà). Compteur vérifié : **283 / 313 tâches**.
+**Dernière mise à jour :** Session 2026-12-10 — reprise des PR ouvertes, clôture de la v1.4 hors paiements, App Attest iOS ; voir [Session 2026-12-10](#session-2026-12-10-pr-backlog-v14-close-out-app-attest).
+**Mise à jour précédente :** Session 2026-10-17/18 — clôture des issues : 45 PRs mergées sur `master`, 31 issues fermées (dont les P0 #117, #122, #224, #405, #404, #497, #498), migrations 0031 → 0041 livrées (#628, purge RGPD, fermée par #630). Le code est complet côté repo ; il reste des étapes opérateur, consolidées dans la section [Session 2026-10-17/18 — clôture des issues](#session-2026-101718--clôture-des-issues).
 **Tâches complétées :** Epic 14 (1/1), Epic 15 (3/3), Epic 16 (3/3), Epic 17 (1/1), CN.6.4 (cochée PR #293), CN.8.1, CN.8.2, CN.9.2, CN.9.3 — cases parents cochées
 **Hardening tasks livrées :** 8 / 8 (H1 à H8) + 6 issues GitHub (#47–#53 #56) + 8 Dependabot alerts (PR #58)
 **Niveau 2 (live wiring) :** 13 / 13 items ✅ COMPLET (voir section dédiée)
 
 ---
+
+## Session 2026-12-10: PR backlog, v1.4 close-out, App Attest
+
+- Dependencies: consolidated Dependabot bumps (#802), GitHub Actions group (#797), `actions/setup-node` 7 (#775). Tailwind 4 (#778) and Babel 8 (#777) closed with `@dependabot ignore this major version`; the superseded single bumps were closed.
+- **#811** (closes #769): managers manage rooms and class series (`rooms.manage` capability for admin and manager). Migration `0056_rooms_managers.sql` (policies only, no column): apply it (staging, then production) **before** deploying the Worker; pgTAP `rooms_managers.sql`.
+- **#814** (closes #659): iOS App Attest. `POST /v1/auth/app-attest/challenge` and `/keys`, assertions verified on login and register next to Play Integrity, keys and counters in Redis. Operator steps: set `APPLE_APP_ATTEST_APP_ID` (`<TeamID>.<bundleId>`) and `APPLE_APP_ATTEST_ENVIRONMENT` on the auth Worker, enable App Attest on the App ID, then a new EAS build with `EXPO_PUBLIC_APP_ATTEST_ENVIRONMENT` (`docs/runbooks/device-attestation.md`). Without the variables App Attest stays off.
+- **#815** (closes #812): one-click subscription to the iCal feed from Google Calendar and Outlook. **#816** (closes #813): room and studio address in the feed `LOCATION`. No migration.
+- Follow-up #817: a room rename or studio address change does not yet move `DTSTAMP`/`SEQUENCE` of the feed events (needs a revision on rooms and on the studio address, e.g. `rooms.updated_at` plus the studio settings change time, expand migration).
+- **#819** (closes #818): `buttonVariants()` merges its classes with tailwind-merge, so outline links (calendar subscribe, error pages, studio dashboard) keep their border.
+- v1.4 is shipped apart from member-to-studio payments and member invoices, which touch billing and wait for Tom (`docs/roadmap/post-1.0.md` § v1.4).
 
 ## Session 2026-10-19/20: Apple Health, cardio charts, UX refresh
 

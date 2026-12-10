@@ -95,7 +95,7 @@ Mise à jour : sortie v1.0.0.
 
 ## v1.4 : expérience studio et membre
 
-**Statut** : en cours (20 octobre 2026). Sur `master` : design system, check-in QR de bout en bout, vue semaine membre, grille de planning studio, refonte de l'admin, espace coach et configuration Vercel de test. En revue : réglages membre, détail de cours et fiche membre, flux calendrier, ADR des paiements.
+**Statut** : livré hors paiements (10 décembre 2026). Sur `master` : design system, check-in QR de bout en bout, calendrier membre et studio avec salles et séries, flux iCal et abonnement Google Agenda / Outlook, marque blanche, admin studio (équipe et rôles, réglages, webhooks), réglages membre, mode démo. Reste : les paiements membres vers studio et les factures membres, qui touchent la facturation et attendent l'accord de Tom.
 
 **Déclencheur** : décision produit (Tom, 2026-10-19/20). Athlya reste une plateforme ouverte à tout studio ; un abonnement vendu aux salles pourra venir ensuite et reste séparé des paiements des membres.
 
@@ -103,13 +103,13 @@ Mise à jour : sortie v1.0.0.
 
 - **Design system** : livré. Tokens communs web, studio et mobile avec clair et sombre (PR #707), icônes Phosphor et sidebar repliable avec sous-menus (#718), couleur primaire de marque (#728), palette d'encre neutre (#739). Direction et licences : `docs/design/ui-direction.md`, `docs/third-party-ui.md`.
 - **Check-in QR de bout en bout** : livré. Caméra autorisée sur la borne, décodage de repli, codes d'erreur affichés, carte d'entrée QR sur le web membre (#711), mode borne (#737), accès à la borne qui préserve la caméra (#742), borne ouverte aux coachs.
-- **Cours en calendrier** : vue semaine membre avec réservation et annulation (#734), planning studio en grille semaine et mois (#726). Salles, séries récurrentes et conflits en cours, sans PR ouverte.
-- **Intégration calendrier** : flux iCal personnel signé et « Ajouter à mon agenda » en attente de revue (#720). Synchronisation Google Agenda et Outlook ensuite.
+- **Cours en calendrier** : vue semaine membre avec réservation et annulation (#734), planning studio en grille semaine et mois (#726). Salles, séries hebdomadaires et contrôle des conflits (#754), gérés aussi par les managers (#811).
+- **Intégration calendrier** : livré, sauf la mise à jour des événements déjà synchronisés après un renommage de salle ou un changement d'adresse du studio (#817). Flux iCal personnel signé et « Ajouter à mon agenda » (#720), abonnement en un clic depuis Google Agenda et Outlook (#815), salle et adresse du studio dans le champ LOCATION (#816).
 - **Paiements membres vers studio** : architecture validée par Tom (2026-10-20), [`docs/architecture/member-payments.md`](../architecture/member-payments.md) (#716) ; Stripe Connect d'abord, puis Mollie, GoCardless (prélèvement SEPA) et PayPal derrière une interface commune. Lemon Squeezy écarté : il ne reverse pas aux studios. Aucune commission Athlya à ce stade. Touche la facturation : accord explicite de Tom ou Pierre avant chaque merge.
-- **Marque blanche** : pas commencé. Logo clair et sombre, couleur avec contrôle de contraste AA, domaine personnalisé (DNS), domaine d'envoi des e-mails (SPF, DKIM), e-mails transactionnels aux couleurs du studio, mention Athlya masquable.
-- **Admin studio** : refonte livrée (tableau de bord, membres, audit #736 ; borne et liste des cours #737) et espace coach (#743). Détail d'un cours avec présents et fiche membre en revue (#751). Restent équipe et rôles (Manager, Accueil), intégrations et webhooks, réglages du studio, factures membres.
-- **Réglages membre** : en revue (#749). Profil, sécurité et sessions, notifications par événement, préférences, santé et appareils, confidentialité.
-- **Déploiements de test** : configuration Vercel du web et du studio livrée (#747). Mode démo en cours, sans PR ouverte.
+- **Marque blanche** : livré (#763). Logo clair et sombre, couleur avec contrôle de contraste AA, domaine personnalisé (DNS), domaine d'envoi des e-mails (SPF, DKIM), e-mails transactionnels aux couleurs du studio, mention Athlya masquable.
+- **Admin studio** : refonte livrée (tableau de bord, membres, audit #736 ; borne et liste des cours #737) et espace coach (#743). Détail d'un cours avec présents et fiche membre (#751), équipe et rôles Manager et Accueil (#764), réglages du studio et webhooks signés (#766). Restent les factures membres, liées aux paiements.
+- **Réglages membre** : livré (#749). Profil, sécurité et sessions, notifications par événement, préférences, santé et appareils, confidentialité.
+- **Déploiements de test** : configuration Vercel du web et du studio livrée (#747). Mode démo livré (#755), avec connexion sous chaque rôle du studio (#772).
 
 **Pré-requis** : validation des maquettes par Tom ; pour les paiements, compte Stripe Connect plateforme et décision sur les frais.
 
