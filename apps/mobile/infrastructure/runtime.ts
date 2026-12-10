@@ -9,7 +9,10 @@ import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 
 import { createApiClient, type ApiClient } from './api/client';
-import { createNativeAttestationProvider } from './attestation/native-attestation';
+import {
+  createAppAttestApi,
+  createNativeAttestationProvider,
+} from './attestation/native-attestation';
 import { createExpoBiometricAuthenticator } from './auth/expo-biometrics';
 import { createExpoSecureStorage } from './auth/expo-secure-storage';
 import { createSessionRefresher } from './auth/session';
@@ -79,6 +82,8 @@ export async function createAppRuntime(): Promise<AppRuntime> {
     provider: createNativeAttestationProvider({
       os: Platform.OS,
       cloudProjectNumber: process.env.EXPO_PUBLIC_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER,
+      appAttestEnvironment: process.env.EXPO_PUBLIC_APP_ATTEST_ENVIRONMENT,
+      appAttest: { api: createAppAttestApi(baseUrl), storage: secure },
     }),
     sha256: async (data) =>
       new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, data)),

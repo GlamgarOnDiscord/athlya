@@ -58,8 +58,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { runWithOutboxKickScope } from '../events/outbox-kick.js';
+import { AppAttestError, verifyAppAttestation } from '../middleware/app-attest.js';
 import { jwtAuth } from '../middleware/auth.js';
-import { deviceAttestation } from '../middleware/device-attestation.js';
+import {
+  appAttestConfig,
+  deviceAttestation,
+  type AppAttestStore,
+} from '../middleware/device-attestation.js';
 import { turnstile } from '../middleware/turnstile.js';
 import { ValidationError, zValidator } from '../middleware/validator.js';
 
@@ -82,7 +87,7 @@ import type {
   RegisterRequest,
   SessionParams,
 } from '@athlya/shared/schemas/api';
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 
 /* ------------------------------------------------------------------ */
 /*  Lazy import of the shared schemas                                  */
@@ -212,7 +217,23 @@ export interface AuthDeps {
    * `athlya_app`.
    */
   idempotencyFor?(claims: AuthClaims): IdempotencyMiddlewareDeps | undefined;
+
+  /**
+   * App Attest key store (issue #659), or `undefined` when the
+   * environment has none: the App Attest routes then answer 503 and
+   * App Attest assertions are logged `unconfigured`.
+   */
+  appAttestStore?(): AppAttestStore | undefined;
 }
+
+/** `POST /v1/auth/app-attest/keys` body: a key id, its attestation and the challenge used. */
+const AppAttestKeyRequestSchema = z
+  .object({
+    keyId: z.string().min(40).max(64),
+    attestation: z.string().min(1).max(16_384),
+    challenge: z.string().min(16).max(128),
+  })
+  .strict();
 
 /* ------------------------------------------------------------------ */
 /*  Factory                                                            */
@@ -245,11 +266,57 @@ export function buildAuthRouter(deps: AuthDeps): Hono<HonoEnv> {
   /* ------------------------------ turnstile-challenge ------------ */
   router.get('/turnstile-challenge', (c) => turnstileChallengeHandler(c));
 
+  /* ------------------------------ App Attest ---------------------- */
+  // Issue #659. An iOS build attests one Secure Enclave key per install
+  // and then signs every sign-in with it (see device-attestation.ts).
+  // Public like register and login: the key belongs to a device, not to
+  // an account, and the /v1/auth/* IP budget applies.
+  const appAttestProblem = (c: Context<HonoEnv>, status: 422 | 503, code: string, title: string) =>
+    c.body(
+      JSON.stringify({ type: 'about:blank', title, status, code, traceId: c.get('traceId') }),
+      status,
+      { 'content-type': 'application/problem+json', 'cache-control': 'no-store' },
+    );
+
+  router.post('/app-attest/challenge', async (c) => {
+    traceOperation(c, 'auth.appAttest.challenge');
+    const store = deps.appAttestStore?.();
+    if (appAttestConfig(c.env) === undefined || store === undefined) {
+      return appAttestProblem(c, 503, 'app_attest_not_configured', 'Service Unavailable');
+    }
+    const issued = await store.issueChallenge();
+    c.header('cache-control', 'no-store');
+    return c.json(issued, 200);
+  });
+
+  router.post('/app-attest/keys', zValidator('json', AppAttestKeyRequestSchema), async (c) => {
+    traceOperation(c, 'auth.appAttest.registerKey');
+    const config = appAttestConfig(c.env);
+    const store = deps.appAttestStore?.();
+    if (config === undefined || store === undefined) {
+      return appAttestProblem(c, 503, 'app_attest_not_configured', 'Service Unavailable');
+    }
+    const body = readValidated<z.infer<typeof AppAttestKeyRequestSchema>>(c, 'json');
+    if (!(await store.consumeChallenge(body.challenge))) {
+      return appAttestProblem(c, 422, 'app_attest_challenge_invalid', 'Unprocessable Content');
+    }
+    try {
+      const key = await verifyAppAttestation(config, body, Date.now());
+      await store.saveKey(body.keyId, key);
+    } catch (err) {
+      if (!(err instanceof AppAttestError)) throw err;
+      const logger = c.get('logger');
+      logger?.warn('app attest key refused', { traceId: c.get('traceId'), reason: err.reason });
+      return appAttestProblem(c, 422, 'app_attest_invalid', 'Unprocessable Content');
+    }
+    return c.body(null, 204);
+  });
+
   /* ------------------------------ register ----------------------- */
   router.post(
     '/register',
     turnstile(),
-    deviceAttestation('register'),
+    deviceAttestation('register', { appAttestStore: () => deps.appAttestStore?.() }),
     zValidator('json', RegisterRequestSchema),
     async (c) => {
       traceOperation(c, 'auth.register');
@@ -264,7 +331,7 @@ export function buildAuthRouter(deps: AuthDeps): Hono<HonoEnv> {
   router.post(
     '/login',
     turnstile(),
-    deviceAttestation('login'),
+    deviceAttestation('login', { appAttestStore: () => deps.appAttestStore?.() }),
     zValidator('json', LoginRequestSchema),
     async (c) => {
       traceOperation(c, 'auth.login');

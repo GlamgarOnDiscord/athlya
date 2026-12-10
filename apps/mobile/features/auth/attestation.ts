@@ -21,6 +21,12 @@ export const ATTESTATION_PLATFORM_HEADER = 'x-device-attestation-platform';
 
 export const ATTESTATION_TOKEN_HEADER = 'x-device-attestation-token';
 
+/** The App Attest key that signed the assertion in the token header (issue #659). */
+export const ATTESTATION_KEY_ID_HEADER = 'x-device-attestation-key-id';
+
+/** Longest key id the API accepts. */
+export const MAX_ATTESTATION_KEY_ID_LENGTH = 64;
+
 export const ATTESTATION_REQUEST_HASH_PREFIX = 'athlya-auth-v1';
 
 /** Longest token the API accepts. */
@@ -29,7 +35,7 @@ export const MAX_ATTESTATION_TOKEN_LENGTH = 16_384;
 /** How long sign-in waits for the device before sending the request without attestation. */
 export const ATTESTATION_TIMEOUT_MS = 2_000;
 
-/** Play Integrity tokens are JWE compact strings, DeviceCheck tokens base64. */
+/** Play Integrity tokens are JWE compact strings, DeviceCheck tokens and App Attest assertions base64. */
 const HEADER_SAFE_TOKEN = /^[A-Za-z0-9+/=._-]+$/u;
 
 export type AttestationAction = 'login' | 'register';
@@ -71,10 +77,11 @@ export async function attestationHeaders(
       resolve(null);
     }, ATTESTATION_TIMEOUT_MS);
   });
-  const attest = async (): Promise<string> =>
+  const attest = async () =>
     provider.requestToken(await computeAttestationRequestHash(deps.sha256, action, turnstileToken));
   try {
-    const token = await Promise.race([attest(), timeout]);
+    const result = await Promise.race([attest(), timeout]);
+    const token = result?.token;
     if (
       typeof token !== 'string' ||
       token.length > MAX_ATTESTATION_TOKEN_LENGTH ||
@@ -82,7 +89,14 @@ export async function attestationHeaders(
     ) {
       return {};
     }
-    return { [ATTESTATION_PLATFORM_HEADER]: provider.platform, [ATTESTATION_TOKEN_HEADER]: token };
+    const headers = {
+      [ATTESTATION_PLATFORM_HEADER]: provider.platform,
+      [ATTESTATION_TOKEN_HEADER]: token,
+    };
+    const keyId = result?.keyId;
+    if (keyId === undefined) return headers;
+    if (keyId.length > MAX_ATTESTATION_KEY_ID_LENGTH || !HEADER_SAFE_TOKEN.test(keyId)) return {};
+    return { ...headers, [ATTESTATION_KEY_ID_HEADER]: keyId };
   } catch {
     return {};
   } finally {

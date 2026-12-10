@@ -368,6 +368,15 @@ export interface AthlyaBindings {
   readonly APPLE_DEVICECHECK_ENVIRONMENT?: string;
 
   /**
+   * App Attest App ID (`<TEAMID>.<bundle id>`). Unset keeps App Attest
+   * off: the key routes answer 503 and iOS falls back to DeviceCheck.
+   */
+  readonly APPLE_APP_ATTEST_APP_ID?: string;
+
+  /** `production` (default) or `development` App Attest environment (aaguid). */
+  readonly APPLE_APP_ATTEST_ENVIRONMENT?: string;
+
+  /**
    * Cloudflare R2 bucket binding holding member avatar binaries
    * (Slice 1.3 — Sprint 1, finding S5-002). Consumed by
    * {@link import('@athlya/members').AvatarStore} via

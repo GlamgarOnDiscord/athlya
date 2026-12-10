@@ -49,7 +49,11 @@ function attestation(requestToken: (requestHash: string) => Promise<string>): At
 } {
   const spy = vi.fn(requestToken);
   return {
-    provider: { platform: 'android', warmUp: vi.fn(), requestToken: spy },
+    provider: {
+      platform: 'android',
+      warmUp: vi.fn(),
+      requestToken: async (hash) => ({ token: await spy(hash) }),
+    },
     sha256: (data) => Promise.resolve(new Uint8Array(createHash('sha256').update(data).digest())),
     requestToken: spy,
   };

@@ -73,6 +73,7 @@ import { noteOutboxWrite } from '../events/outbox-kick.js';
 import { buildRoutedPublishDeps } from '../events/publish-deps.js';
 import { publish } from '../events/publish.js';
 
+import { createRedisAppAttestStore } from './app-attest-store-redis.js';
 import { createRedisSessionStore } from './auth-session-store-redis.js';
 import { createDrizzleUserRepo } from './auth-user-repo-drizzle.js';
 import {
@@ -518,6 +519,11 @@ export function buildAuthDeps(env: AthlyaBindings): AuthDeps {
           role: claims.role,
         }),
       };
+    },
+    appAttestStore() {
+      // Issue #659 — App Attest keys and challenges live in the same
+      // Upstash Redis as sessions.
+      return createRedisAppAttestStore(getOrCreateRedisForEnv(env));
     },
   };
 }
