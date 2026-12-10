@@ -71,6 +71,22 @@
       "ghsa": "GHSA-rj75-hqrm-r3gf",
       "added": "2026-10-19",
       "remove_when": "tailwindcss 3 / postcss-nested (via nativewind) depend on postcss-selector-parser >=7.1.6"
+    },
+    "terser@<5.51.3": {
+      "pinned": "^5.51.3",
+      "reason": "Fixes leak of input source code through input sourcemap sourcesContent; reached only at build time through @opennextjs/aws > @node-minify/terser, which pins terser 5.36.0",
+      "cve": null,
+      "ghsa": "GHSA-6jpm-p5cq-9q44",
+      "added": "2026-12-10",
+      "remove_when": "@node-minify/terser (via @opennextjs/aws) depends on terser >=5.51.3"
+    },
+    "glob@>=13.0.0 <13.0.7": {
+      "pinned": "^13.0.7",
+      "reason": "Fixes AbortSignal cancellation bypass that lets a glob walk continue after its timeout; reached only at build time through @opennextjs/cloudflare, which resolves glob 13.0.6. GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c stay ignored in osv-scanner.toml (fixed in glob 14 only)",
+      "cve": null,
+      "ghsa": "GHSA-3g3m-2fjr-6pw4",
+      "added": "2026-12-10",
+      "remove_when": "@opennextjs/cloudflare depends on glob >=13.0.7"
     }
   }
 }
