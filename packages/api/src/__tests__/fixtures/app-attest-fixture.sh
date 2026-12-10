@@ -38,6 +38,14 @@ PY
 openssl req -new -key leaf.key -subj "/CN=$(od -An -tx1 -v keyid.bin | tr -d " \n")" -out leaf.csr
 openssl x509 -req -in leaf.csr -CA int.pem -CAkey int.key -CAcreateserial -days 3650 \
   -sha256 -extfile leaf.ext -out leaf.pem 2>/dev/null
+# Same leaf key, issued by an intermediate the root signed without CA rights.
+openssl ecparam -name secp384r1 -genkey -noout -out noca.key
+openssl req -new -key noca.key -subj "/CN=Test App Attestation CA 1" -out noca.csr
+printf 'basicConstraints=critical,CA:FALSE\n' > noca.ext
+openssl x509 -req -in noca.csr -CA root.pem -CAkey root.key -CAcreateserial -days 7000 \
+  -sha384 -extfile noca.ext -out noca.pem 2>/dev/null
+openssl x509 -req -in leaf.csr -CA noca.pem -CAkey noca.key -CAcreateserial -days 3650 \
+  -sha256 -extfile leaf.ext -out leaf-noca.pem 2>/dev/null
 
 python3 - "$APP_ID" "$CHALLENGE" <<'PY'
 import base64, json, subprocess, sys, datetime
@@ -56,9 +64,11 @@ def cbor(v):
     if isinstance(v, list): return head(4, len(v)) + b''.join(cbor(x) for x in v)
     if isinstance(v, dict): return head(5, len(v)) + b''.join(cbor(k) + cbor(x) for k, x in v.items())
     raise TypeError(v)
-obj = {'fmt': 'apple-appattest',
-       'attStmt': {'x5c': [der('leaf.pem'), der('int.pem')], 'receipt': b'test-receipt'},
-       'authData': open('auth.bin', 'rb').read()}
+def attestation(leaf, intermediate):
+    obj = {'fmt': 'apple-appattest',
+           'attStmt': {'x5c': [der(leaf), der(intermediate)], 'receipt': b'test-receipt'},
+           'authData': open('auth.bin', 'rb').read()}
+    return base64.b64encode(cbor(obj)).decode()
 print(json.dumps({
     'generatedAt': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
     'appId': app_id,
@@ -66,6 +76,7 @@ print(json.dumps({
     'challenge': challenge,
     'keyId': base64.b64encode(open('keyid.bin', 'rb').read()).decode(),
     'rootCaPem': open('root.pem').read(),
-    'attestation': base64.b64encode(cbor(obj)).decode(),
+    'attestation': attestation('leaf.pem', 'int.pem'),
+    'attestationNonCaIntermediate': attestation('leaf-noca.pem', 'noca.pem'),
 }, indent=2))
 PY

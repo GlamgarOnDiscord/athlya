@@ -67,17 +67,17 @@ app_attest_challenge_invalid` when unknown or spent), then checks the attestatio
    of the public key, `rpIdHash` = SHA-256(App ID), counter 0, `aaguid` of the configured
    environment. A refusal answers `422 app_attest_invalid` and logs `app attest key refused` with a
    reason. An accepted key is kept with Apple's receipt (`auth:app-attest:key:*`, 400 days, renewed
-   by each accepted sign-in). `503 app_attest_not_configured` while `APPLE_APP_ATTEST_APP_ID` is
+   by each accepted assertion). `503 app_attest_not_configured` while `APPLE_APP_ATTEST_APP_ID` is
    unset.
-3. On each sign-in the app sends `generateAssertionAsync(keyId, requestHash)` as the token, with the
-   same `requestHash` as Android, and the key id header. The server checks the signature over
+3. On each sign-in or registration the app sends `generateAssertionAsync(keyId, requestHash)` as
+   the token, with the same `requestHash` as Android, and the key id header. The server checks the signature over
    SHA-256(authenticatorData ‖ SHA-256(requestHash)) with the stored key, the `rpIdHash`, and that
    the counter went up; the counter only moves forward, in one Lua call, so a replayed assertion
    fails `counter_replayed`. Other reasons: `app_attest_key_unknown`, `signature_mismatch`,
    `app_id_mismatch`. Verdicts carry `method: app_attest` and `requestBound: true`.
 
-A sign-in never waits for the attestation: until its key is registered, and whenever App Attest
-fails on the device, the app sends a DeviceCheck token and attests in the background (a key whose
+A sign-in or registration never waits for the attestation: until its key is registered, and
+whenever App Attest fails on the device, the app sends a DeviceCheck token and attests in the background (a key whose
 registration failed for a transient reason is attested again, a key the API refused is replaced).
 When the device can no longer sign with the key it kept (the app was reinstalled and the Keychain
 kept the id), the app forgets it and attests a new one. A key the server no longer knows (expired

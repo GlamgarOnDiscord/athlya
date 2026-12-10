@@ -338,6 +338,9 @@ interface Certificate {
   /** The uncompressed EC point of the subject key. */
   readonly publicPoint: Uint8Array;
   readonly extensions: ReadonlyMap<string, Uint8Array>;
+  /** DER `Name` of the issuer and of the subject, compared byte for byte. */
+  readonly issuer: Uint8Array;
+  readonly subject: Uint8Array;
 }
 
 export function parseCertificate(der: Uint8Array): Certificate {
@@ -350,9 +353,18 @@ export function parseCertificate(der: Uint8Array): Certificate {
   const fields = derChildren(tbs);
   // [0] version is present on every v3 certificate App Attest uses.
   const offset = fields[0]?.tag === 0xa0 ? 1 : 0;
+  const issuer = fields[offset + 2];
   const validity = fields[offset + 3];
+  const subject = fields[offset + 4];
   const spki = fields[offset + 5];
-  if (validity?.tag !== 0x30 || spki?.tag !== 0x30) throw new AppAttestError('cert_invalid');
+  if (
+    issuer?.tag !== 0x30 ||
+    validity?.tag !== 0x30 ||
+    subject?.tag !== 0x30 ||
+    spki?.tag !== 0x30
+  ) {
+    throw new AppAttestError('cert_invalid');
+  }
   const [notBefore, notAfter] = derChildren(validity);
   const [spkiAlg, spkiKey] = derChildren(spki);
   if (notBefore === undefined || notAfter === undefined || spkiAlg === undefined) {
@@ -388,7 +400,38 @@ export function parseCertificate(der: Uint8Array): Certificate {
     spki: spki.raw,
     publicPoint: spkiKey.body.subarray(1),
     extensions,
+    issuer: issuer.raw,
+    subject: subject.raw,
   };
+}
+
+/** OID 2.5.29.19, basic constraints. */
+const BASIC_CONSTRAINTS_OID = '2.5.29.19';
+/** OID 2.5.29.15, key usage. */
+const KEY_USAGE_OID = '2.5.29.15';
+
+/** `cA` of the basic constraints, `false` when the extension is absent. */
+function isCa(cert: Certificate): boolean {
+  const value = cert.extensions.get(BASIC_CONSTRAINTS_OID);
+  if (value === undefined) return false;
+  const sequence = readDer(value, 0);
+  if (sequence.tag !== 0x30) throw new AppAttestError('cert_invalid');
+  const [first] = derChildren(sequence);
+  return first?.tag === 0x01 && first.body.length === 1 && first.body[0] !== 0;
+}
+
+/** Whether the key usage, when present, allows signing certificates (bit 5). */
+function mayIssueCertificates(cert: Certificate): boolean {
+  const value = cert.extensions.get(KEY_USAGE_OID);
+  if (value === undefined) return true;
+  const bits = readDer(value, 0);
+  if (bits.tag !== 0x03 || bits.body.length < 2) throw new AppAttestError('cert_invalid');
+  return ((bits.body[1] ?? 0) & 0x04) !== 0;
+}
+
+/** `child` names `parent` as its issuer and `parent` may issue certificates. */
+function issuedBy(child: Certificate, parent: Certificate): boolean {
+  return equalBytes(child.issuer, parent.subject) && isCa(parent) && mayIssueCertificates(parent);
 }
 
 function pemToDer(pem: string): Uint8Array {
@@ -519,7 +562,13 @@ export async function verifyAppAttestation(
   for (const cert of [leaf, intermediate, root]) {
     if (now < cert.notBefore || now > cert.notAfter) throw new AppAttestError('cert_expired');
   }
-  if (!(await signedBy(intermediate, root)) || !(await signedBy(leaf, intermediate))) {
+  if (
+    !issuedBy(intermediate, root) ||
+    !issuedBy(leaf, intermediate) ||
+    isCa(leaf) ||
+    !(await signedBy(intermediate, root)) ||
+    !(await signedBy(leaf, intermediate))
+  ) {
     throw new AppAttestError('chain_untrusted');
   }
 

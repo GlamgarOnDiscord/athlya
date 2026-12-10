@@ -48,6 +48,7 @@ interface Fixture {
   readonly keyId: string;
   readonly rootCaPem: string;
   readonly attestation: string;
+  readonly attestationNonCaIntermediate: string;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -214,6 +215,11 @@ describe('verifyAppAttestation', () => {
     expect(await reason(verifyAppAttestation(apple, attestationInput, NOW))).toBe(
       'chain_untrusted',
     );
+  });
+
+  it('refuses an intermediate the root signed without CA rights', async () => {
+    const input = { ...attestationInput, attestation: fixture.attestationNonCaIntermediate };
+    expect(await reason(verifyAppAttestation(config, input, NOW))).toBe('chain_untrusted');
   });
 
   it('refuses an expired certificate', async () => {

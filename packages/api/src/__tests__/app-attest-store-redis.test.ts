@@ -95,6 +95,18 @@ describe('createRedisAppAttestStore', () => {
     await expect(store.readKey(KEY_ID)).resolves.toMatchObject({ counter: 3 });
   });
 
+  it('lets only one of two racing assertions with the same counter through', async () => {
+    const redis = new FakeRedis();
+    const store = createRedisAppAttestStore(redis);
+    await store.saveKey(KEY_ID, { publicKey: 'BPUB', counter: 0, receipt: '' });
+
+    const results = await Promise.all([
+      store.advanceCounter(KEY_ID, 1),
+      store.advanceCounter(KEY_ID, 1),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
+
   it('treats a record without a public key as unknown', async () => {
     const redis = new FakeRedis();
     const store = createRedisAppAttestStore(redis);
