@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { __resetJwksCacheForTests } from '../../middleware/auth.js';
 import {
   CALENDAR_FEED_CACHE_CONTROL,
+  eventLocation,
   type CalendarDeps,
   type CalendarFeed,
   type CalendarFeedUrlResponse,
@@ -206,5 +207,22 @@ describe('GET /v1/calendar/feed.ics', () => {
     expect(res.status).toBe(503);
     const body = await readJson<{ code: string }>(res);
     expect(body.code).toBe('calendar_feed_not_configured');
+  });
+});
+
+describe('eventLocation', () => {
+  const event = FEED.events[0]!;
+
+  it('is the studio name alone when nothing else is known', () => {
+    expect(eventLocation({ studioName: 'Studio A', events: [] }, event)).toBe('Studio A');
+  });
+
+  it('puts the room first and the studio address last', () => {
+    expect(
+      eventLocation(
+        { studioName: 'Studio A', studioAddress: '12 rue Oberkampf, 75011 Paris', events: [] },
+        { ...event, roomName: 'Salle 1' },
+      ),
+    ).toBe('Salle 1, Studio A, 12 rue Oberkampf, 75011 Paris');
   });
 });

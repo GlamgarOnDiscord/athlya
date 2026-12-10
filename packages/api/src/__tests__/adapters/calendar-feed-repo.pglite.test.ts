@@ -215,4 +215,23 @@ describe('createCalendarFeedRepoHttp under athlya_app', () => {
     const snapshot = await repo().readFeed(claims(MEMBER_A2, STUDIO_A), NOW);
     expect(snapshot?.credentialsVersion).toBe(2);
   });
+
+  it('adds the live room of each class and the studio address', async () => {
+    await pglite.exec(`RESET ROLE;
+      INSERT INTO rooms (id, studio_id, name) VALUES
+        ('a0570000-0000-4000-8000-000000000001', '${STUDIO_A}', 'Salle 1'),
+        ('a0570000-0000-4000-8000-000000000002', '${STUDIO_A}', 'Archived');
+      UPDATE rooms SET deleted_at = now() WHERE id = 'a0570000-0000-4000-8000-000000000002';
+      UPDATE classes SET room_id = 'a0570000-0000-4000-8000-000000000001' WHERE id = '${classId(1)}';
+      UPDATE classes SET room_id = 'a0570000-0000-4000-8000-000000000002' WHERE id = '${classId(4)}';
+      UPDATE studios SET address_line = '12 rue Oberkampf', postal_code = '75011', city = 'Paris'
+       WHERE id = '${STUDIO_A}';
+      SET ROLE athlya_app;`);
+    const snapshot = await repo().readFeed(claims(MEMBER_A, STUDIO_A), NOW);
+    expect(snapshot?.studioAddress).toBe('12 rue Oberkampf, 75011 Paris');
+    const rooms = new Map(snapshot?.events.map((e) => [e.classTitle, e.roomName]));
+    expect(rooms.get('Yoga')).toBe('Salle 1');
+    expect(rooms.get('Rebooked')).toBeUndefined();
+    expect(rooms.get('HIIT')).toBeUndefined();
+  });
 });

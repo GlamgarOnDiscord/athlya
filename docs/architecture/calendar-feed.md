@@ -16,6 +16,15 @@ The serializer is shared (`@athlya/shared/calendar`), so the one-off download an
 same event for a booking: UTC `DTSTART`/`DTEND` (no `VTIMEZONE`), TEXT escaping, 75-octet folding
 that never splits a UTF-8 character, CRLF line breaks.
 
+The feed's `LOCATION` is the class's live room, the studio name and the studio address (studio
+settings, migration 0055) on one line, each part left out when unknown: `Salle 1, Studio A, 12 rue
+Oberkampf, 75011 Paris`. An archived room is left out. The one-off download sets no `LOCATION`.
+
+`LOCATION` is read at each poll, but a room rename or an address change moves neither `DTSTAMP`
+nor `SEQUENCE`: `rooms` has no `updated_at`, and studio settings are not tied to events. A client
+that re-reads the whole subscribed feed shows the new `LOCATION`; one that keeps an event until its
+`SEQUENCE` goes up keeps the old one until the class itself changes. Tracked in #817.
+
 ## Token
 
 `token = base64url(payload) "." base64url(HMAC-SHA256(key, "athlya-calendar-feed:" + payload))`
@@ -58,7 +67,7 @@ Content, one round trip:
   `STATUS:CANCELLED`. A cancelled booking superseded by a new booking of the same class is dropped;
 - **waitlist entries are left out**: the seat is not the member's yet. A promotion turns the row
   into a confirmed booking, which the next poll picks up;
-- per event: class title (`SUMMARY`), studio name (`LOCATION`, there is no address column),
+- per event: class title (`SUMMARY`), room, studio name and address (`LOCATION`, see above),
   start and end in UTC, `UID` `reservation-<id>@athlya.app` (stable per booking), `DTSTAMP` (last
   change of the booking), `SEQUENCE` (`classes.version`, plus one once cancelled). No member name,
   email or id is written in the body.
@@ -80,4 +89,3 @@ Content, one round trip:
 - Two-way Google Calendar or Outlook sync (OAuth, writes to the member's calendar) is out of scope:
   it needs a Google Cloud and a Microsoft Entra app registration. The one-click links cover the
   read-only subscription both providers offer.
-- Studio address in `LOCATION` once studios carry one.
