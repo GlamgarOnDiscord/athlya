@@ -154,6 +154,7 @@ export function lazyAuthDeps(resolve: () => AuthDeps): AuthDeps {
     requestPasswordReset: forward('requestPasswordReset'),
     confirmPasswordReset: forward('confirmPasswordReset'),
     idempotencyFor: (claims) => resolve().idempotencyFor?.(claims),
+    appAttestStore: () => resolve().appAttestStore?.(),
   };
   // Getters (not plain optional fields) so `exactOptionalPropertyTypes`
   // still holds: the value is `undefined` only when the bundle omits it.

@@ -91,6 +91,7 @@ describe('lazyAuthDeps', () => {
     checkRefreshRateLimit: vi.fn(() => Promise.resolve({ allow: true })),
     checkPasswordResetRateLimit: vi.fn(() => Promise.resolve(true)),
     idempotencyFor: vi.fn(() => ({ db: {} as IdempotencyMiddlewareDeps['db'] })),
+    appAttestStore: vi.fn(() => undefined),
   };
 
   const claims: AuthClaims = {

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ATTESTATION_KEY_ID_HEADER,
   ATTESTATION_PLATFORM_HEADER,
   ATTESTATION_TIMEOUT_MS,
   ATTESTATION_TOKEN_HEADER,
@@ -13,7 +14,10 @@ import {
   type AttestationDeps,
 } from '../../features/auth/attestation';
 
-import type { DeviceAttestationProvider } from '../../infrastructure/attestation/ports';
+import type {
+  AttestationToken,
+  DeviceAttestationProvider,
+} from '../../infrastructure/attestation/ports';
 
 const sha256: AttestationDeps['sha256'] = (data) =>
   Promise.resolve(new Uint8Array(createHash('sha256').update(data).digest()));
@@ -26,7 +30,7 @@ function provider(
   return {
     platform: 'android',
     warmUp: vi.fn(),
-    requestToken: vi.fn(() => Promise.resolve(INTEGRITY_TOKEN)),
+    requestToken: vi.fn(() => Promise.resolve({ token: INTEGRITY_TOKEN })),
     ...overrides,
   } as DeviceAttestationProvider & { requestToken: ReturnType<typeof vi.fn> };
 }
@@ -73,7 +77,7 @@ describe('attestationHeaders', () => {
   it('labels iOS tokens with the ios platform', async () => {
     const native = provider({
       platform: 'ios',
-      requestToken: vi.fn(() => Promise.resolve('AAAA+bbbb/cccc==')),
+      requestToken: vi.fn(() => Promise.resolve({ token: 'AAAA+bbbb/cccc==' })),
     });
     await expect(
       attestationHeaders({ provider: native, sha256 }, 'register', 'ts-1'),
@@ -116,21 +120,49 @@ describe('attestationHeaders', () => {
 
   it('drops an oversized, empty or header-unsafe token', async () => {
     for (const token of ['a'.repeat(MAX_ATTESTATION_TOKEN_LENGTH + 1), '', 'bad token\n']) {
-      const native = provider({ requestToken: vi.fn(() => Promise.resolve(token)) });
+      const native = provider({ requestToken: vi.fn(() => Promise.resolve({ token })) });
       await expect(
         attestationHeaders({ provider: native, sha256 }, 'login', 'ts-1'),
       ).resolves.toEqual({});
     }
     const longest = 'a'.repeat(MAX_ATTESTATION_TOKEN_LENGTH);
-    const native = provider({ requestToken: vi.fn(() => Promise.resolve(longest)) });
+    const native = provider({ requestToken: vi.fn(() => Promise.resolve({ token: longest })) });
     await expect(
       attestationHeaders({ provider: native, sha256 }, 'login', 'ts-1'),
     ).resolves.toMatchObject({ [ATTESTATION_TOKEN_HEADER]: longest });
   });
 
+  it('adds the App Attest key id next to an assertion', async () => {
+    const keyId = `${'k'.repeat(43)}=`;
+    const native = provider({
+      platform: 'ios',
+      requestToken: vi.fn(() => Promise.resolve({ token: 'o2NmbXQ=', keyId })),
+    });
+    await expect(
+      attestationHeaders({ provider: native, sha256 }, 'login', 'ts-1'),
+    ).resolves.toEqual({
+      [ATTESTATION_PLATFORM_HEADER]: 'ios',
+      [ATTESTATION_TOKEN_HEADER]: 'o2NmbXQ=',
+      [ATTESTATION_KEY_ID_HEADER]: keyId,
+    });
+  });
+
+  it('drops the whole attestation when the key id is unsafe or too long', async () => {
+    for (const keyId of ['a'.repeat(65), 'bad key\n']) {
+      const native = provider({
+        requestToken: vi.fn(() => Promise.resolve({ token: 'o2NmbXQ=', keyId })),
+      });
+      await expect(
+        attestationHeaders({ provider: native, sha256 }, 'login', 'ts-1'),
+      ).resolves.toEqual({});
+    }
+  });
+
   it('gives up after the timeout and sends no headers', async () => {
     vi.useFakeTimers();
-    const native = provider({ requestToken: vi.fn(() => new Promise<string>(() => undefined)) });
+    const native = provider({
+      requestToken: vi.fn(() => new Promise<AttestationToken>(() => undefined)),
+    });
     const pending = attestationHeaders({ provider: native, sha256 }, 'login', 'ts-1');
     await vi.advanceTimersByTimeAsync(ATTESTATION_TIMEOUT_MS);
     await expect(pending).resolves.toEqual({});
@@ -138,18 +170,18 @@ describe('attestationHeaders', () => {
 
   it('ignores a token that arrives after the timeout', async () => {
     vi.useFakeTimers();
-    let resolveToken: (token: string) => void = () => undefined;
+    let resolveToken: (token: AttestationToken) => void = () => undefined;
     const native = provider({
       requestToken: vi.fn(
         () =>
-          new Promise<string>((resolve) => {
+          new Promise<AttestationToken>((resolve) => {
             resolveToken = resolve;
           }),
       ),
     });
     const pending = attestationHeaders({ provider: native, sha256 }, 'login', 'ts-1');
     await vi.advanceTimersByTimeAsync(ATTESTATION_TIMEOUT_MS);
-    resolveToken(INTEGRITY_TOKEN);
+    resolveToken({ token: INTEGRITY_TOKEN });
     await expect(pending).resolves.toEqual({});
   });
 });

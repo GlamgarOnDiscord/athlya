@@ -45,8 +45,13 @@ it to Play Integrity to attest sign-in and registration (#686). It is public lik
 `EXPO_PUBLIC_*` value but is not pinned in `eas.json`: set it per environment on expo.dev (Project →
 Environment variables, `preview` and `production`, "plain text" visibility), or export it for a
 local build. Without it, Android signs in without attestation; a non-numeric value fails the EAS
-build (`app.config.js`). iOS needs no variable (DeviceCheck). Server side and rollout:
-[`device-attestation.md`](device-attestation.md).
+build (`app.config.js`). iOS needs no variable for DeviceCheck.
+
+`EXPO_PUBLIC_APP_ATTEST_ENVIRONMENT` (`development` or `production`, set on expo.dev the same way)
+turns on iOS App Attest (#659): `app.config.js` adds the App Attest entitlement, which needs the App
+Attest capability on the App ID first, and the app attests a key for sign-in. Use `production` for
+TestFlight and App Store builds. Any other value fails the build; unset keeps DeviceCheck only.
+Server side and rollout: [`device-attestation.md`](device-attestation.md).
 
 Sign-in and registration also need the API side of the Turnstile WebView (#649): the API host in
 the widget's allowed hostnames and `TURNSTILE_SITE_KEY` on the auth Worker of each environment. Steps

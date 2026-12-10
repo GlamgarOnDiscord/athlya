@@ -43,11 +43,24 @@
  * Turnstile token. Apple DeviceCheck tokens cannot carry request
  * data; their verdict proves a genuine Apple device running an app of
  * the team, but is not bound to the request (logged as
- * `requestBound: false`). App Attest assertions, which are bound,
- * need per-device key storage and are a follow-up.
+ * `requestBound: false`).
+ *
+ * iOS devices that support App Attest send a third header,
+ * `x-device-attestation-key-id`, with the id of a key attested once
+ * through `POST /v1/auth/app-attest/keys`, and an assertion as the
+ * token. The assertion signs the same request hash as Android, so it is
+ * bound to the request (`requestBound: true`), and its counter must move
+ * forward (`middleware/app-attest.ts`, store in Redis).
  *
  * Tokens and request hashes are never logged.
  */
+
+import {
+  AppAttestError,
+  verifyAppAssertion,
+  type AppAttestConfig,
+  type AppAttestKey,
+} from './app-attest.js';
 
 import type { AthlyaEnvironment } from '../types.js';
 
@@ -60,6 +73,12 @@ export const DEVICE_ATTESTATION_PLATFORM_HEADER = 'x-device-attestation-platform
 
 /** Header carrying the platform attestation token. */
 export const DEVICE_ATTESTATION_TOKEN_HEADER = 'x-device-attestation-token';
+
+/** Header carrying the App Attest key id (iOS); its presence selects App Attest. */
+export const DEVICE_ATTESTATION_KEY_ID_HEADER = 'x-device-attestation-key-id';
+
+/** A key id is the base64 SHA-256 of a public key: 44 characters. */
+const MAX_KEY_ID_LENGTH = 64;
 
 /** Prefix of the string hashed into the Play Integrity `requestHash`. */
 export const ATTESTATION_REQUEST_HASH_PREFIX = 'athlya-auth-v1';
@@ -150,6 +169,19 @@ export interface DeviceAttestationEnv {
   readonly APPLE_DEVICECHECK_KEY_ID?: string;
   readonly APPLE_DEVICECHECK_PRIVATE_KEY?: string;
   readonly APPLE_DEVICECHECK_ENVIRONMENT?: string;
+  readonly APPLE_APP_ATTEST_APP_ID?: string;
+  readonly APPLE_APP_ATTEST_ENVIRONMENT?: string;
+}
+
+/** Attested App Attest keys and the one-time attestation challenges. */
+export interface AppAttestStore {
+  issueChallenge(): Promise<{ readonly challenge: string; readonly expiresInSec: number }>;
+  /** `true` once for a live challenge, then `false`. */
+  consumeChallenge(challenge: string): Promise<boolean>;
+  saveKey(keyId: string, key: AppAttestKey): Promise<void>;
+  readKey(keyId: string): Promise<AppAttestKey | null>;
+  /** Store `counter` if it is above the stored one; `false` otherwise. */
+  advanceCounter(keyId: string, counter: number): Promise<boolean>;
 }
 
 /** Framework-free context; Hono's `Context<HonoEnv>` satisfies it structurally. */
@@ -191,6 +223,8 @@ export interface DeviceAttestationOptions {
   readonly clockSkewMs?: number;
   /** Defaults to a module-level cache shared by every instance in the isolate. */
   readonly credentialCache?: CredentialCache;
+  /** App Attest key store; without one, App Attest assertions are `unconfigured`. */
+  readonly appAttestStore?: () => AppAttestStore | undefined;
 }
 
 /* ------------------------------------------------------------------ */
@@ -697,6 +731,51 @@ function appleDeviceCheckConfig(env: DeviceAttestationEnv): AppleDeviceCheckConf
   return { teamId, keyId, privateKey, environment };
 }
 
+/** App Attest settings, or `undefined` when `APPLE_APP_ATTEST_APP_ID` is unset. */
+export function appAttestConfig(env: DeviceAttestationEnv): AppAttestConfig | undefined {
+  const appId = nonEmpty(env.APPLE_APP_ATTEST_APP_ID);
+  if (appId === undefined) return undefined;
+  const environment =
+    nonEmpty(env.APPLE_APP_ATTEST_ENVIRONMENT)?.toLowerCase() === 'development'
+      ? 'development'
+      : 'production';
+  return { appId, environment };
+}
+
+/** Verify an App Attest assertion over the request hash and advance its counter. */
+export async function verifyAppAttestAssertion(
+  config: AppAttestConfig,
+  store: AppAttestStore,
+  input: { readonly keyId: string; readonly assertion: string; readonly requestHash: string },
+): Promise<AttestationVerdict> {
+  const details = { method: 'app_attest', requestBound: true };
+  let key: AppAttestKey | null;
+  try {
+    key = await store.readKey(input.keyId);
+  } catch {
+    return unavailable('app_attest_store_error', details);
+  }
+  if (key === null) return { outcome: 'fail', reasons: ['app_attest_key_unknown'], details };
+  let counter: number;
+  try {
+    counter = await verifyAppAssertion(config, key, {
+      assertion: input.assertion,
+      clientData: input.requestHash,
+    });
+  } catch (err) {
+    const reason = err instanceof AppAttestError ? err.reason : 'assertion_invalid';
+    return { outcome: 'fail', reasons: [reason], details };
+  }
+  try {
+    if (!(await store.advanceCounter(input.keyId, counter))) {
+      return { outcome: 'fail', reasons: ['counter_replayed'], details };
+    }
+  } catch {
+    return unavailable('app_attest_store_error', details);
+  }
+  return { outcome: 'pass', reasons: [], details };
+}
+
 /**
  * Build the device attestation middleware for one route.
  *
@@ -728,8 +807,9 @@ export function deviceAttestation(
     const traceId = readTraceId(c);
     const rawPlatform = nonEmpty(c.req.header(DEVICE_ATTESTATION_PLATFORM_HEADER));
     const token = nonEmpty(c.req.header(DEVICE_ATTESTATION_TOKEN_HEADER));
+    const keyId = nonEmpty(c.req.header(DEVICE_ATTESTATION_KEY_ID_HEADER));
 
-    if (rawPlatform === undefined && token === undefined) {
+    if (rawPlatform === undefined && token === undefined && keyId === undefined) {
       logger.info('device attestation absent', { traceId, mode, action });
       await next();
       return;
@@ -756,6 +836,24 @@ export function deviceAttestation(
           cache,
           maxTokenAgeMs,
           clockSkewMs,
+        });
+      }
+    } else if (keyId !== undefined) {
+      const config = appAttestConfig(c.env);
+      const store = options.appAttestStore?.();
+      const turnstileToken = nonEmpty(c.req.header('cf-turnstile-token'));
+      if (keyId.length > MAX_KEY_ID_LENGTH) {
+        verdict = { outcome: 'fail', reasons: ['key_id_too_long'] };
+      } else if (config === undefined || store === undefined) {
+        verdict = unconfigured('app_attest_not_configured');
+      } else if (turnstileToken === undefined) {
+        verdict = { outcome: 'fail', reasons: ['turnstile_token_missing'] };
+      } else {
+        const requestHash = await computeAttestationRequestHash(action, turnstileToken);
+        verdict = await verifyAppAttestAssertion(config, store, {
+          keyId,
+          assertion: token,
+          requestHash,
         });
       }
     } else {

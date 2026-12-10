@@ -184,13 +184,87 @@ const turnstileChallengeRoute = createRoute({
   },
 });
 
+const appAttestChallengeRoute = createRoute({
+  method: 'post',
+  path: '/v1/auth/app-attest/challenge',
+  tags: ['auth'],
+  summary: 'One-time challenge for attesting an iOS App Attest key',
+  description:
+    'Returns a challenge valid for 5 minutes. The app passes it to `attestKeyAsync` ' +
+    'and sends the attestation to `POST /v1/auth/app-attest/keys`.',
+  responses: {
+    200: {
+      description: 'Challenge issued',
+      content: {
+        'application/json': {
+          schema: z.object({ challenge: z.string(), expiresInSec: z.number().int() }),
+        },
+      },
+    },
+    503: {
+      description: 'App Attest not configured (`app_attest_not_configured`)',
+      content: { 'application/problem+json': { schema: ProblemDetailsSchema } },
+    },
+  },
+});
+
+const appAttestKeyRoute = createRoute({
+  method: 'post',
+  path: '/v1/auth/app-attest/keys',
+  tags: ['auth'],
+  summary: 'Register an attested iOS App Attest key',
+  description:
+    'Verifies the attestation against the Apple App Attestation Root CA, the App ID and ' +
+    'the challenge, then keeps the public key for the assertions sent on sign-in.',
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            keyId: z.string().min(40).max(64),
+            attestation: z.string().min(1).max(16_384),
+            challenge: z.string().min(16).max(128),
+          }),
+        },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    204: { description: 'Key registered' },
+    422: {
+      description:
+        'Unknown or expired challenge (`app_attest_challenge_invalid`), attestation refused ' +
+        '(`app_attest_invalid`) or malformed body (`validation_error`)',
+      content: { 'application/problem+json': { schema: ProblemDetailsSchema } },
+    },
+    503: {
+      description: 'App Attest not configured (`app_attest_not_configured`)',
+      content: { 'application/problem+json': { schema: ProblemDetailsSchema } },
+    },
+  },
+});
+
 const deviceAttestationDescription =
   'Requires a `cf-turnstile-token` header. Mobile clients may also send ' +
   '`x-device-attestation-platform` (`android` | `ios`) and `x-device-attestation-token` ' +
   '(Play Integrity token whose `requestHash` is base64url(SHA-256(' +
-  '`athlya-auth-v1:<login|register>:<cf-turnstile-token>`)), or Apple DeviceCheck token). ' +
+  '`athlya-auth-v1:<login|register>:<cf-turnstile-token>`)), an Apple DeviceCheck token, ' +
+  'or an App Attest assertion over that same request hash, with the attested key in ' +
+  '`x-device-attestation-key-id`). ' +
   'The signal is off by default; with `DEVICE_ATTESTATION_MODE=enforce` a presented attestation ' +
   'that fails answers 403 `device_attestation_failed`.';
+
+const deviceAttestationHeaders = z.object({
+  'cf-turnstile-token': z.string().min(1).openapi({ description: 'Cloudflare Turnstile token.' }),
+  'x-device-attestation-platform': z.enum(['android', 'ios']).optional(),
+  'x-device-attestation-token': z.string().min(1).max(16_384).optional().openapi({
+    description: 'Play Integrity token, DeviceCheck token or App Attest assertion.',
+  }),
+  'x-device-attestation-key-id': z.string().min(1).max(64).optional().openapi({
+    description: 'Attested App Attest key id, with an App Attest assertion only.',
+  }),
+});
 
 const registerRoute = createRoute({
   method: 'post',
@@ -199,6 +273,7 @@ const registerRoute = createRoute({
   summary: 'Register a new member',
   description: deviceAttestationDescription,
   request: {
+    headers: deviceAttestationHeaders,
     body: {
       content: { 'application/json': { schema: RegisterRequestSchema } },
       required: true,
@@ -227,6 +302,7 @@ const loginRoute = createRoute({
   summary: 'Authenticate with email + password',
   description: deviceAttestationDescription,
   request: {
+    headers: deviceAttestationHeaders,
     body: {
       content: { 'application/json': { schema: LoginRequestSchema } },
       required: true,
@@ -2055,6 +2131,8 @@ export function buildSpecApp(): OpenAPIHono<HonoEnv> {
 
   // auth
   app.openapi(turnstileChallengeRoute, stub);
+  app.openapi(appAttestChallengeRoute, stub);
+  app.openapi(appAttestKeyRoute, stub);
   app.openapi(registerRoute, stub);
   app.openapi(loginRoute, stub);
   app.openapi(refreshRoute, stub);

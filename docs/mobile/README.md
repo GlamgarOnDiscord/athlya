@@ -292,6 +292,7 @@ after Turnstile (#659). The app sends them on sign-in and registration (#686), n
 
 - `x-device-attestation-platform`: `android` or `ios`
 - `x-device-attestation-token`: at most 16 384 characters
+- `x-device-attestation-key-id`: iOS App Attest only, the attested key id
 
 Once the Turnstile token is received, `features/auth/attestation.ts` computes the Android
 `requestHash` = base64url (no padding) of SHA-256(`athlya-auth-v1:<login|register>:<turnstile
@@ -301,9 +302,18 @@ token through the `DeviceAttestationProvider` port (`infrastructure/attestation/
 - **Android**: `@expo/app-integrity` (Play Integrity standard request). The token provider is
   prepared once, with `EXPO_PUBLIC_PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER`, when the sign-in or
   registration screen opens, then `requestIntegrityCheckAsync(requestHash)` runs per request.
-- **iOS**: DeviceCheck (`DCDevice.generateToken`) through the local Expo module
-  `modules/device-check` (`AthlyaDeviceCheck`). `@expo/app-integrity` only offers App Attest on
-  iOS, which the API does not verify yet.
+- **iOS, App Attest** (when the build sets `EXPO_PUBLIC_APP_ATTEST_ENVIRONMENT`): on the first
+  sign-in or registration screen the app generates a Secure Enclave key with `@expo/app-integrity`, attests it
+  with a challenge from `POST /v1/auth/app-attest/challenge`, registers it with
+  `POST /v1/auth/app-attest/keys` and keeps its id in the Keychain
+  (`athlya.app-attest.key-id`). Each sign-in or registration then sends
+  `generateAssertionAsync(keyId, requestHash)` and the key id. It never waits for the attestation:
+  while the key is not registered yet it sends a DeviceCheck token and the attestation goes on in
+  the background. A device without App Attest always sends DeviceCheck tokens. A kept key the
+  device can no longer sign with is forgotten, that request sends a DeviceCheck token, and the
+  next sign-in or registration starts attesting a new key.
+- **iOS, DeviceCheck**: `DCDevice.generateToken` through the local Expo module
+  `modules/device-check` (`AthlyaDeviceCheck`).
 
 Best effort: no provider (missing project number, simulator, unsupported device, a build without
 the native modules), a native error, a token that is too long or not header-safe, or no answer
