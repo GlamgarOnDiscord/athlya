@@ -11,6 +11,7 @@ import type { Capability, Role } from '../src/roles.js';
 const EVERY: readonly Capability[] = [
   'console.access',
   'classes.write',
+  'rooms.manage',
   'planning.read',
   'programs.write',
   'programs.readDrafts',
@@ -81,6 +82,12 @@ describe('capability matrix', () => {
     expect(rolesWith('members.export')).toEqual(['admin', 'manager']);
     expect(can('accueil', 'members.file')).toBe(true);
     expect(can('accueil', 'members.export')).toBe(false);
+  });
+
+  it('lets admins and managers manage the rooms (issue #769)', () => {
+    expect(rolesWith('rooms.manage')).toEqual(['admin', 'manager']);
+    expect(can('accueil', 'rooms.manage')).toBe(false);
+    expect(can('coach', 'rooms.manage')).toBe(false);
   });
 
   it('lists the holders of a capability', () => {
