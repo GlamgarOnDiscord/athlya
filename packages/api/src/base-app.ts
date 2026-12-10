@@ -60,6 +60,7 @@ import { createLogger } from './logging.js';
 import { isCronDbUrlConfigured } from './maintenance/cron-db-config.js';
 import { jwtAuth } from './middleware/auth.js';
 import { cfAccessGuard } from './middleware/cf-access-guard.js';
+import { handlerRoutePath } from './middleware/hono-route.js';
 import { guardRateLimiter } from './middleware/limiter-guard.js';
 import { tracing } from './middleware/otel.js';
 import { registerErrorHandlers } from './middleware/problem-details.js';
@@ -536,7 +537,7 @@ export function buildBaseApp(options: BaseAppOptions = {}): Hono<HonoEnv> {
   //    tracing middleware is infallible) would still log via the
   //    serve-log line. The span is collected and exported after
   //    `next()` returns; see `middleware/otel.ts`.
-  app.use('*', tracing());
+  app.use('*', tracing({ routePath: (c) => handlerRoutePath(c as unknown as Context<HonoEnv>) }));
 
   // 4. Serve log. Runs AFTER the handler via the `await next()` in
   //    the middleware above — Hono middleware is onion-shaped, so

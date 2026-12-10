@@ -108,6 +108,13 @@ describe('POST /v1/auth/login', () => {
 });
 
 describe('POST /v1/auth/login — device attestation (issue #659)', () => {
+  const session = {
+    accessToken: 'a.t',
+    refreshToken: 'r.t',
+    accessTokenExpiresIn: 900,
+    refreshTokenExpiresIn: 2_592_000,
+    user: { id: 'u1' },
+  };
   const loginBody = JSON.stringify({ email: 'ada@example.com', password: 'hunter2' });
   const attestationHeaders = {
     'content-type': 'application/json',
@@ -117,7 +124,7 @@ describe('POST /v1/auth/login — device attestation (issue #659)', () => {
   };
 
   it('ignores attestation headers when DEVICE_ATTESTATION_MODE is unset', async () => {
-    const deps = buildStubDeps();
+    const deps = buildStubDeps({ auth: { login: vi.fn().mockResolvedValue(session) } });
     const app = buildTestApp(deps);
 
     const res = await app.request(
@@ -131,7 +138,7 @@ describe('POST /v1/auth/login — device attestation (issue #659)', () => {
   });
 
   it('rejects a failing attestation with 403 in enforce mode before the handler', async () => {
-    const deps = buildStubDeps();
+    const deps = buildStubDeps({ auth: { login: vi.fn().mockResolvedValue(session) } });
     const app = buildTestApp(deps);
 
     const res = await app.request(
@@ -148,7 +155,7 @@ describe('POST /v1/auth/login — device attestation (issue #659)', () => {
   });
 
   it('lets a request without attestation through in enforce mode (web flow unchanged)', async () => {
-    const deps = buildStubDeps();
+    const deps = buildStubDeps({ auth: { login: vi.fn().mockResolvedValue(session) } });
     const app = buildTestApp(deps);
 
     const res = await app.request(

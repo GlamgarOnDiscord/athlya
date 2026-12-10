@@ -255,6 +255,62 @@ describe('tracing — span writer', () => {
   });
 });
 
+describe('tracing — routePath resolver', () => {
+  async function exportedSpan(
+    resolver: () => string | undefined,
+    routePath?: string,
+  ): Promise<{ name: string; route: unknown }> {
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    const { c } = fakeContext({
+      env: mockEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.example/v1/traces' }),
+      method: 'GET',
+      url: 'https://example.com/v1/classes/42',
+      ...(routePath !== undefined ? { routePath } : {}),
+      status: 200,
+    });
+
+    await tracing({ fetch: fetchSpy, routePath: resolver })(
+      c,
+      vi.fn().mockResolvedValue(undefined),
+    );
+
+    const [, init] = fetchSpy.mock.calls[0] as [string, { body: string }];
+    const body = JSON.parse(init.body) as {
+      resourceSpans: ReadonlyArray<{
+        scopeSpans: ReadonlyArray<{
+          spans: ReadonlyArray<{
+            name: string;
+            attributes: ReadonlyArray<{ key: string; value: unknown }>;
+          }>;
+        }>;
+      }>;
+    };
+    const span = body.resourceSpans[0]!.scopeSpans[0]!.spans[0]!;
+    return {
+      name: span.name,
+      route: span.attributes.find((a) => a.key === 'http.route')?.value,
+    };
+  }
+
+  it('names the span and http.route from the resolver', async () => {
+    const span = await exportedSpan(() => '/v1/classes/:id', '/ignored');
+    expect(span.name).toBe('GET /v1/classes/:id');
+    expect(span.route).toEqual({ stringValue: '/v1/classes/:id' });
+  });
+
+  it('falls back to c.req.routePath when the resolver returns undefined', async () => {
+    const span = await exportedSpan(() => undefined, '/v1/classes/:classId');
+    expect(span.name).toBe('GET /v1/classes/:classId');
+    expect(span.route).toEqual({ stringValue: '/v1/classes/:classId' });
+  });
+
+  it('falls back to the pathname when neither yields a template', async () => {
+    const span = await exportedSpan(() => undefined);
+    expect(span.name).toBe('GET /v1/classes/42');
+    expect(span.route).toEqual({ stringValue: '/v1/classes/42' });
+  });
+});
+
 /* ------------------------------------------------------------------ */
 /*  Automatic attributes                                               */
 /* ------------------------------------------------------------------ */
