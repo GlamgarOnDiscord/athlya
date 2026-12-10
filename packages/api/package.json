@@ -138,10 +138,10 @@
     "@athlya/ratelimit": "workspace:*",
     "@athlya/reservations": "workspace:*",
     "@athlya/shared": "workspace:*",
-    "@hono/zod-openapi": "^1.6.3",
+    "@hono/zod-openapi": "^1.6.4",
     "@upstash/redis": "^1.41.1",
     "drizzle-orm": "^0.45.4",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "jose": "^6.2.19",
     "zod": "^4.6.7"
   },
