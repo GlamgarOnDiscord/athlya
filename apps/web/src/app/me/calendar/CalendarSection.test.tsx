@@ -109,6 +109,13 @@ describe('<CalendarSection />', () => {
     const unavailable = await screen.findByText(t('calendar.sync.unavailable'));
     expect(unavailable.getAttribute('role')).toBe('status');
     expect(screen.queryByLabelText(t('calendar.sync.urlLabel'))).toBeNull();
+    for (const key of [
+      'calendar.sync.subscribeGoogle',
+      'calendar.sync.subscribeOutlook',
+      'calendar.sync.subscribeMicrosoft365',
+    ] as const) {
+      expect(screen.queryByRole('link', { name: new RegExp(t(key), 'u') })).toBeNull();
+    }
   });
 });
 

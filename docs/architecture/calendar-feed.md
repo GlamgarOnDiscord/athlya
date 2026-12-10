@@ -37,6 +37,11 @@ CALENDAR_FEED_SIGNING_KEY` (gateway secret, at least 32 characters).
   full URL: an accepted trade-off (owner decision, 2026-10-20), since calendar clients subscribe to
   a plain URL and send no headers. A token copied from a log is read-only, scoped to one member,
   and dies with a credential bump or a key rotation.
+- **One-click subscribe hands the token to the chosen provider**: the Google Calendar and Outlook
+  links carry the full feed URL in their own query string, so the provider the member picks
+  receives the token in a navigated URL (and may log it), exactly as when the member pastes the
+  URL into that provider. Only the member's click sends it, to that one provider; the links send
+  no referrer. The same limits apply: read-only, one member, revoked by a credential bump.
 
 ## Data and tenant isolation
 
