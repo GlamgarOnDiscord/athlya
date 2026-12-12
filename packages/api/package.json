@@ -146,7 +146,7 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "hono": "^5.0.0"
+    "hono": "^5.0.1"
   },
   "peerDependenciesMeta": {
     "hono": {
@@ -156,19 +156,19 @@
   "devDependencies": {
     "@athlya/eslint-config": "workspace:*",
     "@athlya/tsconfig": "workspace:*",
-    "@cloudflare/workers-types": "^5.20261202.1",
+    "@cloudflare/workers-types": "^5.20261209.1",
     "@electric-sql/pglite": "^0.6.1",
     "@sentry/cli": "3.8.0",
     "@testcontainers/postgresql": "^12.2.0",
     "@types/node": "^24.19.2",
     "eslint": "^9.39.5",
     "fast-check": "^4.10.2",
-    "hono": "^5.0.0",
+    "hono": "^5.0.1",
     "openapi-typescript": "^7.13.0",
     "postgres": "^4.3.0",
     "rimraf": "^6.1.4",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   }
 }
