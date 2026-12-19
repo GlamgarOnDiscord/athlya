@@ -69,8 +69,8 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
     "fast-check": "^4.10.2",
-    "rimraf": "^6.1.4",
-    "testcontainers": "^12.2.2",
+    "rimraf": "^6.1.5",
+    "testcontainers": "^12.2.3",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
