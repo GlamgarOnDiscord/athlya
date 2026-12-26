@@ -127,7 +127,7 @@
     "generate:types": "openapi-typescript http://localhost:8787/openapi.json -o src/openapi/api-types.ts"
   },
   "dependencies": {
-    "@ai-sdk/mistral": "^4.0.94",
+    "@ai-sdk/mistral": "^4.0.107",
     "@athlya/ai-coach": "workspace:*",
     "@athlya/auth": "workspace:*",
     "@athlya/billing": "workspace:*",
@@ -138,7 +138,7 @@
     "@athlya/ratelimit": "workspace:*",
     "@athlya/reservations": "workspace:*",
     "@athlya/shared": "workspace:*",
-    "@hono/zod-openapi": "^1.6.4",
+    "@hono/zod-openapi": "^1.7.0",
     "@upstash/redis": "^1.41.1",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.4",
