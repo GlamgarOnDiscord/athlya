@@ -60,13 +60,13 @@
   "devDependencies": {
     "@athlya/eslint-config": "workspace:*",
     "@athlya/tsconfig": "workspace:*",
-    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite": "^0.6.4",
     "@testcontainers/postgresql": "^12.2.0",
     "@types/node": "^24.19.2",
     "eslint": "^9.39.5",
     "fast-check": "^4.10.2",
     "postgres": "^4.3.0",
-    "rimraf": "^6.1.4",
+    "rimraf": "^6.1.6",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
